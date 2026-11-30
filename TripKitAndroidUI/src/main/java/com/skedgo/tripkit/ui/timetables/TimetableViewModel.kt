@@ -43,6 +43,7 @@ import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.functions.BiFunction
 import io.reactivex.rxkotlin.Observables
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.rx2.awaitFirstOrNull
@@ -111,6 +112,9 @@ internal fun createVisibleServiceViewModels(
                 this.setService(currentTripId, it, timeZone)
                 this.onItemClick.observable.observeOn(AndroidSchedulers.mainThread())
                     .subscribeWithErrorHandling { entry ->
+                        android.util.Log.i("TripGoTimetable", "selected trip=${entry.serviceTripId} stop=${entry.startStopCode} " +
+                            "scheduled=${entry.serviceTime} predicted=${realTimeDeparture(entry, entry.realtimeVehicle)} " +
+                            "updated=${entry.realtimeVehicle?.lastUpdateTime} direction=${entry.serviceDirection}")
                         timetableEntryChosen.accept(entry)
                     }
                     .autoClear()
@@ -135,6 +139,10 @@ class TimetableViewModel @Inject constructor(
      * is still applying a previous update.
      */
     private val servicesUpdateMutex = Mutex()
+    private var servicesUpdateJob: Job? = null
+    private val timetableEntryChosenRelay = PublishRelay.create<TimetableEntry>()
+    private val rowOwner = TimetableRowOwner(serviceViewModelProvider, timetableEntryChosenRelay)
+    private val realtimeActive = BehaviorRelay.createDefault(false)
 
     var stop: BehaviorRelay<ScheduledStop> = BehaviorRelay.create()
     var serviceTripId: BehaviorRelay<String> = BehaviorRelay.create()
@@ -200,9 +208,7 @@ class TimetableViewModel @Inject constructor(
         regionService.getRegionByLocationAsync(it)
     }
 
-    private val currentServiceTripId = serviceTripId.flatMap {
-        Observable.just(it)
-    }
+    private val currentServiceTripId = serviceTripId.distinctUntilChanged()
     private var _currentServiceTripId: String? = null
 
     private val minStartTimeWithMode = Observable.merge(
@@ -288,62 +294,29 @@ class TimetableViewModel @Inject constructor(
                 }
             })
 
-    private val realtimeRelay = PublishRelay.create<Unit>()
-
     private val servicesVMs = Observables.combineLatest(
-        servicesAndParentStop,
-        regionObservable,
-        currentServiceTripId
-    ) { servicesResult: TimetableServicesResult, region: Region, currentTripId: String ->
-        Triple(servicesResult, region, currentTripId)
-    }.flatMap {
-        val servicesResult = it.first
-        val services = servicesResult.services
-        val region = it.second
-        _currentServiceTripId = it.third
-        realTimeChoreographer.getRealTimeResultsFromCleanElements(region, elements = services)
-            .takeUntil(realtimeRelay)
-            .map { vehicles ->
-                services.forEach { service: TimetableEntry ->
-                    val vehicle =
-                        vehicles.firstOrNull { service.serviceTripId == it.serviceTripId }
-                    service.realtimeVehicle = vehicle
-                }
-                services
+        servicesAndParentStop, regionObservable, currentServiceTripId
+    ) { result, region, currentTrip -> Triple(result, region, currentTrip) }
+        .switchMap { (result, region, currentTrip) ->
+            realtimeActive.distinctUntilChanged().switchMap { active ->
+                if (!active) Observable.empty() else
+                    realTimeChoreographer.getRealTimeResultsFromCleanElements(region, result.services)
+                        .map { vehicles ->
+                            result.services.forEach { entry ->
+                                entry.realtimeVehicle = entry.matchingRealtimeVehicle(vehicles)
+                            }
+                            Triple(result, region, currentTrip)
+                        }
+                        .startWith(Triple(result, region, currentTrip))
             }
-            .map { Triple(it, region, servicesResult.isSelectedTime) }
-            .startWith(Triple(services, region, servicesResult.isSelectedTime))
-    }.map {
-        val services = it.first
-        val region = it.second
-        val timeZone = DateTimeZone.forID(region.timezone)
-
-        createVisibleServiceViewModels(
-            services,
-            _currentServiceTripId ?: "",
-            timeZone,
-            it.third,
-            getNow.execute().millis,
-            serviceViewModelProvider,
-            timetableEntryChosen
-        )
-    }.map {
-        it.sortedBy { it.getRealTimeDeparture() }
-    }.let {
-        Observables.combineLatest(it, filter.hide())
-        { services, filter ->
-            val serviceList = services.filter {
-                listOf(
-                    it.service.serviceNumber,
-                    it.service.serviceName,
-                    it.service.serviceDirection
-                ).filter { it != null }
-                    .any { it.orEmpty().contains(filter, ignoreCase = true) }
-            }
-
-            serviceList
         }
-    }.replay(1).refCount()
+        .let { source -> Observables.combineLatest(source, filter.hide()) { data, query -> data to query } }
+        .observeOn(AndroidSchedulers.mainThread())
+        .map { (data, query) ->
+            val (result, region, currentTrip) = data
+            rowOwner.update(result.services, currentTrip, DateTimeZone.forID(region.timezone),
+                result.isSelectedTime, getNow.execute().millis, query)
+        }.replay(1).refCount()
 
 
     val onAlertClicks: Observable<List<RealtimeAlert>> = services
@@ -367,7 +340,7 @@ class TimetableViewModel @Inject constructor(
     val showButton = MutableLiveData(false)
     val buttonText = MutableLiveData<String>()
     val actionChosen = PublishRelay.create<String>()
-    val timetableEntryChosen = PublishRelay.create<TimetableEntry>()
+    val timetableEntryChosen = timetableEntryChosenRelay
     var action = ""
 
     init {
@@ -377,13 +350,10 @@ class TimetableViewModel @Inject constructor(
         servicesVMs
             .ignoreNetworkErrors()
             .subscribe({
-                if (it.isEmpty()) {
-                    stateChange.accept(MultiStateView.ViewState.EMPTY)
-                    return@subscribe
-                }
-
-                viewModelScope.launch {
+                servicesUpdateJob?.cancel()
+                servicesUpdateJob = viewModelScope.launch {
                     applyServicesUpdateSafely(it)
+                    stateChange.accept(if (it.isEmpty()) MultiStateView.ViewState.EMPTY else MultiStateView.ViewState.CONTENT)
                 }
                 val tmpServiceList: MutableList<TimetableHeaderLineItem> =
                     arrayListOf<TimetableHeaderLineItem>()
@@ -449,10 +419,14 @@ class TimetableViewModel @Inject constructor(
 
     fun getFirstNowPosition(): Int = getFirstNowPosition(services)
 
+    internal fun startRealtime() {
+        rowOwner.setActive(true)
+        realtimeActive.accept(true)
+    }
+
     fun stopRealtime() {
-        // Known issue: Stopping the realtime updates by doing this means that pausing and resuming the app while the
-        // timetable is shown will then no longer show realtime updates.
-        realtimeRelay.accept(Unit)
+        rowOwner.setActive(false)
+        realtimeActive.accept(false)
     }
 
     private fun getFirstNowPosition(services: List<ServiceViewModel>): Int {
@@ -464,9 +438,7 @@ class TimetableViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        services.forEach {
-            it.onCleared()
-        }
+        rowOwner.clear()
     }
 
     fun setText(context: Context) {
@@ -481,9 +453,6 @@ class TimetableViewModel @Inject constructor(
 
     private suspend fun applyServicesUpdateSafely(nextItems: List<ServiceViewModel>) {
         servicesUpdateMutex.withLock {
-            val itemsToClear = services.filter { oldItem ->
-                nextItems.none { newItem -> newItem === oldItem }
-            }
             val diff = withContext(Dispatchers.Default) { services.calculateDiff(nextItems) }
             withContext(Dispatchers.Main.immediate) {
                 runCatching {
@@ -492,8 +461,6 @@ class TimetableViewModel @Inject constructor(
                     Timber.w(firstError, "Primary timetable diff apply failed, retrying with fresh diff")
                     // Retry with a fresh diff against the latest adapter state.
                     services.update(nextItems)
-                }.onSuccess {
-                    itemsToClear.forEach { it.onCleared() }
                 }.onFailure { finalError ->
                     Timber.e(finalError, "Failed to apply timetable services update safely")
                 }

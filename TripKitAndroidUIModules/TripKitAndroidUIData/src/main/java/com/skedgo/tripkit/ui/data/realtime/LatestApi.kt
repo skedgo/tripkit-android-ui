@@ -11,4 +11,10 @@ interface LatestApi {
         @Url url: String,
         @Body latestRequestBody: LatestRequestBody
     ): Single<LatestResponse>
+    @POST
+    fun requestService(@Url url: String, @Body body: Map<String, @JvmSuppressWildcards Any>): Single<ServiceRealtimeResponse>
 }
+
+/** Separate response preserves stops, including estimates without a realtimeVehicle. */
+@com.google.gson.annotations.JsonAdapter(ServiceRealtimeResponseAdapter::class)
+data class ServiceRealtimeResponse(val services: List<com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>)

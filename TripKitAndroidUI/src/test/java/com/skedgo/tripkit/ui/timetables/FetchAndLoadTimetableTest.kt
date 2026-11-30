@@ -85,4 +85,20 @@ class FetchAndLoadTimetableTest {
         testObserver.assertComplete()
         assertEquals(true, expectedTimetableEntries.isNotEmpty())
     }
+    @Test
+    fun `parent alias cannot replace the selected departure platform during deduplication`() {
+        val alias = TimetableEntry().apply { serviceTripId = "trip"; stopCode = "StopA" }
+        val platform = TimetableEntry().apply { serviceTripId = "trip"; stopCode = "platform" }
+        every { context.contentResolver.query(any(), any(), any(), any(), any()) } returns mockk {
+            every { count } returns 2
+            every { moveToPosition(any()) } returns true
+            every { close() } just Runs
+        }
+        every { converter.apply(any()) } returnsMany listOf(alias, platform)
+        val result = fetchAndLoadTimetable.execute(embarkationStopCodes, disembarkationStopCodes, region, startTimeInSecs)
+            .blockingGet().first
+        assertEquals(1, result.size)
+        assertEquals("platform", result.single().stopCode)
+    }
+
 }

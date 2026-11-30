@@ -93,7 +93,12 @@ open class FetchAndLoadTimetable @Inject constructor(
                     .map { services ->
                         // Deduplicate by serviceTripId to avoid showing the same service multiple times
                         // when it's stored with different stop codes in the database
-                        val deduplicatedServices = services.distinctBy { it.serviceTripId }
+                        // Parent-station aliases are also stored for legacy timetable queries.
+                        // Prefer a real platform row so Service Detail can identify the selected
+                        // visit in service.json, whose stops use platform codes.
+                        val deduplicatedServices = services.groupBy { it.serviceTripId }.values.map { entries ->
+                            entries.firstOrNull { it.stopCode !in embarkationStopCodes } ?: entries.first()
+                        }
                         deduplicatedServices
                     }
             }

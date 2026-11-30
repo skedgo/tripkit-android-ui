@@ -1,0 +1,415 @@
+[
+  {
+    "name": "ontime",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777260
+        }
+      ]
+    ]
+  },
+  {
+    "name": "early",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777020
+        }
+      ]
+    ]
+  },
+  {
+    "name": "late4",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777500
+        }
+      ]
+    ]
+  },
+  {
+    "name": "controlled-L3-Juniors-Kingsford-six-minute-delay",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777620
+        }
+      ]
+    ]
+  },
+  {
+    "name": "tolerance1",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777320
+        }
+      ]
+    ]
+  },
+  {
+    "name": "tolerance2",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777380
+        }
+      ]
+    ]
+  },
+  {
+    "name": "explicit-and-refresh",
+    "visits": [
+      {
+        "stopCode": "0",
+        "arrival": 1795777020,
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "1",
+        "arrival": 1795777200,
+        "departure": 1795777260
+      },
+      {
+        "stopCode": "2",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      },
+      {
+        "stopCode": "3",
+        "arrival": 1795777560,
+        "departure": 1795777620
+      },
+      {
+        "stopCode": "4",
+        "arrival": 1795777740,
+        "departure": 1795777800
+      },
+      {
+        "stopCode": "5",
+        "arrival": 1795777920,
+        "departure": 1795777980
+      },
+      {
+        "stopCode": "6",
+        "arrival": 1795778100,
+        "departure": 1795778160
+      },
+      {
+        "stopCode": "7",
+        "arrival": 1795778280,
+        "departure": 1795778340
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "1",
+          "arrival": 1795777500,
+          "departure": 1795777620
+        },
+        {
+          "stopCode": "4",
+          "arrival": 1795777980,
+          "departure": 1795778100
+        }
+      ],
+      [
+        {
+          "stopCode": "1",
+          "departure": 1795777680
+        },
+        {
+          "stopCode": "4",
+          "departure": 1795778160
+        }
+      ]
+    ]
+  },
+  {
+    "name": "missing-and-arrival-only",
+    "visits": [
+      {
+        "stopCode": "a",
+        "departure": 1795777080
+      },
+      {
+        "stopCode": "b",
+        "arrival": 1795777200
+      },
+      {
+        "stopCode": "c",
+        "arrival": 1795777380,
+        "departure": 1795777440
+      }
+    ],
+    "updates": [
+      [
+        {
+          "stopCode": "a",
+          "departure": 1795777440
+        }
+      ]
+    ]
+  }
+]
