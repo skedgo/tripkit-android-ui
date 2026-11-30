@@ -16,6 +16,7 @@ import com.skedgo.tripkit.ui.data.location.toLatLng
 import com.skedgo.tripkit.ui.model.StopInfo
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.realtime.RealTimeChoreographerViewModel
+import com.skedgo.tripkit.ui.servicedetail.vehiclesFor
 import com.skedgo.tripkit.ui.servicedetail.FetchAndLoadServices
 import com.skedgo.tripkit.ui.servicedetail.GetStopDisplayText
 import com.skedgo.tripkit.ui.utils.ServiceLineOverlayTask
@@ -66,29 +67,26 @@ class ServiceStopMapViewModel @Inject constructor(
      * first response from being lost between the old fire-and-forget request and PublishRelay
      * subscriptions.
      */
-    private val realtimeVehicleUpdates = Observables.combineLatest(
+    internal val fullServiceUpdates = Observables.combineLatest(
         service,
         serviceStop.hide().switchMap { regionService.getRegionByLocationAsync(it) }
     ) { service, region -> service to region }
         .distinctUntilChanged()
         .observeOn(Schedulers.io())
         .switchMap { (service, region) ->
-            realtimeViewModel.getRealTimeVehicles(region, listOf(service))
-                .startWith(service.realtimeVehicle?.let(::listOf).orEmpty())
+            realtimeViewModel.getServiceUpdates(region, service)
                 .takeUntil(stopRealtimeRelay)
-                .doOnNext { vehicles ->
-                    Timber.d("Fetched real-time vehicles: $vehicles")
-                }
-                .onErrorResumeNext { throwable: Throwable ->
-                    Timber.e(throwable, "Error fetching real-time vehicles")
+                .map { update -> service to update }
+                .onErrorResumeNext { error: Throwable ->
+                    Timber.e(error, "Error fetching full-service realtime")
                     Observable.empty()
                 }
-                .map { vehicles -> service to vehicles }
-        }
-        .replay(1)
-        .refCount()
+        }.replay(1).refCount()
 
-    // Share the existing request with detail presentation, including predictions without locations.
+    private val realtimeVehicleUpdates = fullServiceUpdates
+        .map { (entry, update) -> entry to update.vehiclesFor(entry) }
+        .replay(1).refCount()
+
     internal val realtimeServiceUpdates = realtimeVehicleUpdates.autoClear()
 
     private val scopedServiceStopsAndLines =

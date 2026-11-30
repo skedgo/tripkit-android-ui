@@ -131,86 +131,45 @@ class ServiceStopMapViewModelTest: MockKTest() {
     }
 
     @Test
-    fun `test realtimeVehicle fetches location for scheduled service`() {
-        val service = mockk<TimetableEntry>(relaxed = true)
-        val stop = mockk<ScheduledStop>(relaxed = true)
+    fun `full service map retains assigned and alternative locations even for scheduled service`() {
+        val service = TimetableEntry().apply { serviceTripId = "selected"; stopCode = "central"; realTimeStatus = RealTimeStatus.INCAPABLE }
+        val stop = ScheduledStop().apply { code = "central" }
         val region = mockk<Region>(relaxed = true)
-        val realTimeVehicle = mockk<RealTimeVehicle>(relaxed = true)
-
-        every { service.serviceTripId } returns "service-trip-id"
-        every { service.realTimeStatus } returns RealTimeStatus.INCAPABLE
-        every { service.realtimeVehicle } returns null
-        every { realTimeVehicle.serviceTripId } returns "service-trip-id"
-        every { realTimeVehicle.hasLocationInformation() } returns true
-        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
-        every {
-            realtimeViewModel.getRealTimeVehicles(region, listOf(service))
-        } returns Observable.just(listOf(realTimeVehicle))
-
-        val testObserver = viewModel.realtimeVehicle.test()
-        viewModel.service.accept(service)
-        viewModel.stop.accept(stop)
-
-        testObserver.assertValueAt(0) { !it.isPresent() }
-        testObserver.assertValueAt(1) { it.isPresent() && it.get() === realTimeVehicle }
-        verify { realtimeViewModel.getRealTimeVehicles(region, listOf(service)) }
+        val primary = RealTimeVehicle().apply { location = com.skedgo.tripkit.common.model.location.Location().apply { lat = -33.8; lon = 151.2 } }
+        val alternative = RealTimeVehicle().apply { serviceTripId = "other"; location = com.skedgo.tripkit.common.model.location.Location().apply { lat = -33.9; lon = 151.3 } }
+        every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
+        every { realtimeViewModel.getServiceUpdates(region, service) } returns Observable.just(
+            com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate("selected", realtimeVehicle = primary, realtimeVehicleAlternatives = listOf(alternative)))
+        val observer = viewModel.realtimeVehicles.test()
+        viewModel.service.accept(service); viewModel.stop.accept(stop)
+        observer.assertNoErrors().assertValueCount(1)
+        val vehicles = observer.values().single()
+        assertEquals(listOf("selected", "other"), vehicles.map { it.serviceTripId })
+        assertEquals(primary.location, vehicles.first().location)
+        org.junit.Assert.assertSame(alternative, vehicles.last())
+        assertEquals(null, primary.serviceTripId)
     }
 
     @Test
-    fun `test realtimeVehicles preserves all alternatives for selected service`() {
-        val service = mockk<TimetableEntry>(relaxed = true)
-        val stop = mockk<ScheduledStop>(relaxed = true)
+    fun `header and map share full service payload without location and release last observer`() {
+        val service = TimetableEntry().apply { serviceTripId = "selected"; stopCode = "central" }
+        val stop = ScheduledStop().apply { code = "central" }
         val region = mockk<Region>(relaxed = true)
-        val firstVehicle = mockk<RealTimeVehicle>(relaxed = true)
-        val secondVehicle = mockk<RealTimeVehicle>(relaxed = true)
-
-        every { service.serviceTripId } returns "service-trip-id"
-        every { service.realtimeVehicle } returns null
-        every { firstVehicle.serviceTripId } returns "service-trip-id"
-        every { firstVehicle.hasLocationInformation() } returns true
-        every { secondVehicle.serviceTripId } returns "another-service"
-        every { secondVehicle.hasLocationInformation() } returns true
-        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
-        every {
-            realtimeViewModel.getRealTimeVehicles(region, listOf(service))
-        } returns Observable.just(listOf(firstVehicle, secondVehicle))
-
-        val testObserver = viewModel.realtimeVehicles.test()
-        viewModel.service.accept(service)
-        viewModel.stop.accept(stop)
-
-        testObserver.assertValues(
-            emptyList(),
-            listOf(firstVehicle, secondVehicle)
-        )
-    }
-
-    @Test
-    fun `header and map share one request while header receives prediction without location`() {
-        val service = mockk<TimetableEntry>(relaxed = true)
-        val stop = mockk<ScheduledStop>(relaxed = true)
-        val region = mockk<Region>(relaxed = true)
-        val prediction = mockk<RealTimeVehicle>(relaxed = true)
-        val source = PublishSubject.create<List<RealTimeVehicle>>()
-        every { service.serviceTripId } returns "selected"
-        every { service.realtimeVehicle } returns null
-        every { prediction.serviceTripId } returns "selected"
-        every { prediction.hasLocationInformation() } returns false
-        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
-        every { realtimeViewModel.getRealTimeVehicles(region, listOf(service)) } returns source
-
+        val source = PublishSubject.create<com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>()
+        every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
+        every { realtimeViewModel.getServiceUpdates(region, service) } returns source
         val map = viewModel.realtimeVehicles.test()
         val header = viewModel.realtimeServiceUpdates.test()
-        viewModel.service.accept(service)
-        viewModel.stop.accept(stop)
-        source.onNext(listOf(prediction))
-
-        verify(exactly = 1) { realtimeViewModel.getRealTimeVehicles(region, listOf(service)) }
-        map.assertValues(emptyList(), emptyList())
-        header.assertValues(service to emptyList(), service to listOf(prediction))
+        viewModel.service.accept(service); viewModel.stop.accept(stop)
+        source.onNext(com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate("selected",
+            listOf(com.skedgo.tripkit.ui.realtime.ServiceStopPrediction("central", departure = 1700000000))))
+        verify(exactly = 1) { realtimeViewModel.getServiceUpdates(region, service) }
+        map.assertValues(emptyList())
+        header.assertValueCount(1).assertNoErrors()
+        assertEquals(1700000000L, header.values().single().second.single().arriveAtStartStopTime)
         header.dispose()
-        source.onNext(listOf(prediction))
-        map.assertValueCount(3)
+        source.onNext(com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate("selected"))
+        map.assertValueCount(2)
         map.dispose()
         assertFalse(source.hasObservers())
     }

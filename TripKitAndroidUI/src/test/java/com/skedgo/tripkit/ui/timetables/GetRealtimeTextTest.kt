@@ -149,7 +149,7 @@ class GetRealtimeTextTest {
     }
 
     @Test
-    fun `should keep cancelled behavior unchanged`() {
+    fun `cancelled status retains its departure time as on iOS`() {
         val service: TimetableEntry = mockk {
             every { realTimeStatus } returns RealTimeStatus.CANCELLED
             every { isCancelled } returns false
@@ -163,7 +163,7 @@ class GetRealtimeTextTest {
 
         val result = getRealtimeText.execute(DateTimeZone.UTC, service)
 
-        assertEquals("CANCELLED" to R.color.tripKitError, result)
+        assertEquals("CANCELLED • 10:40" to R.color.tripKitError, result)
     }
 
     @Test
@@ -194,7 +194,7 @@ class GetRealtimeTextTest {
     fun `should return early status if real-time departure is before scheduled time`() {
         val service: TimetableEntry = mockk {
             every { realTimeStatus } returns RealTimeStatus.IS_REAL_TIME
-            every { serviceTime } returns 1617187300L
+            every { serviceTime } returns 1617187500L // Five minutes early, beyond iOS one-minute tolerance
             every { realtimeVehicle } returns null
             every { realTimeDeparture } returns -1
             every { startTimeInSecs } returns 1617187200L
@@ -244,7 +244,7 @@ class GetRealtimeTextTest {
 
         val result = getRealtimeText.execute(dateTimeZone, service)
 
-        assertEquals("10 min late • 10:38" to R.color.tripKitError, result)
+        assertEquals("10 min late • 10:38" to R.color.tripKitWarning, result)
     }
 
     private fun futureService(status: RealTimeStatus = RealTimeStatus.CAPABLE) = TimetableEntry().apply {
@@ -272,7 +272,7 @@ class GetRealtimeTextTest {
         stubRealtimeStrings()
         val service = futureService()
         for ((minutes, status, color) in listOf(
-            Triple(4, "Late", R.color.tripKitError),
+            Triple(4, "Late", R.color.tripKitWarning),
             Triple(-2, "Early", R.color.tripKitWarning),
             Triple(0, "On time", R.color.tripKitSuccess)
         )) {
@@ -288,7 +288,7 @@ class GetRealtimeTextTest {
     fun `capable positive entry prediction works without a carrier`() {
         stubRealtimeStrings()
         val service = futureService().apply { realTimeDeparture = (serviceTime + 240).toInt() }
-        assertBoth(service, null, "Late • 10:49", R.color.tripKitError)
+        assertBoth(service, null, "Late • 10:49", R.color.tripKitWarning)
     }
 
     @Test
@@ -309,12 +309,18 @@ class GetRealtimeTextTest {
         stubRealtimeStrings()
         val service = futureService()
         service.realtimeVehicle = RealTimeVehicle().apply { arriveAtStartStopTime = service.serviceTime + 240 }
-        assertBoth(service, service.realtimeVehicle, "Late • 10:49", R.color.tripKitError)
+        assertBoth(service, service.realtimeVehicle, "Late • 10:49", R.color.tripKitWarning)
         service.realtimeVehicle = null
         assertBoth(service, null, "Scheduled • 10:45", R.color.black1)
         service.realTimeStatus = RealTimeStatus.IS_REAL_TIME
         assertBoth(service, null, "On time • 10:45", R.color.tripKitSuccess, true)
         service.realtimeVehicle = RealTimeVehicle().apply { arriveAtStartStopTime = service.serviceTime + 240 }
-        assertBoth(service, service.realtimeVehicle, "Late • 10:49", R.color.tripKitError)
+        assertBoth(service, service.realtimeVehicle, "Late • 10:49", R.color.tripKitWarning)
     }
+    @Test fun `past capable service without prediction remains scheduled`() {
+        stubRealtimeStrings()
+        val service = futureService().apply { serviceTime -= 172800; startTimeInSecs = serviceTime }
+        assertBoth(service, null, "Scheduled • 10:45", R.color.black1)
+    }
+
 }

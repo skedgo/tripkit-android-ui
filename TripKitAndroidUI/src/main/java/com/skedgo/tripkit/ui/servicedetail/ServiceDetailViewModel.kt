@@ -26,6 +26,7 @@ import com.skedgo.tripkit.ui.BR
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.RxViewModel
 import com.skedgo.tripkit.ui.model.TimetableEntry
+import com.skedgo.tripkit.ui.timetables.matchingRealtimeVehicle
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
 import com.skedgo.tripkit.ui.timetables.GetServiceTitleText
@@ -75,9 +76,33 @@ class ServiceDetailViewModel @Inject constructor(
     private var rowsEntry: TimetableEntry? = null
     private var rowVehicles: List<RealTimeVehicle> = emptyList()
 
+    private val segmentRealtimeSelection = BehaviorRelay.create<Pair<TimetableEntry, com.skedgo.tripkit.common.model.region.Region>>()
+
+    internal fun bindSegmentRealtime(choreographer: com.skedgo.tripkit.ui.realtime.RealTimeChoreographer) {
+        bindFullServiceRealtime(segmentRealtimeSelection.switchMap { (entry, region) ->
+            choreographer.getServiceResults(region, entry).map { entry to it }
+        })
+    }
+
+    private var fullServiceUpdate: com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate? = null
+    private var appliedServiceUpdate: com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate? = null
+
+    private data class RealtimePresentation(
+        val entry: TimetableEntry,
+        val vehicles: List<RealTimeVehicle>,
+        val service: com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate? = null
+    )
+
+    internal fun bindFullServiceRealtime(updates: Observable<Pair<TimetableEntry, com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>>) {
+        bindRealtimePresentation(updates.filter { (entry, update) -> update.serviceTripID == entry.serviceTripId }
+            .map { (entry, update) -> RealtimePresentation(entry, update.vehiclesFor(entry), update) })
+    }
+
     private fun resetRowSelection() {
         requestGeneration++
         serviceRequest.set(null)
+        fullServiceUpdate = null
+        appliedServiceUpdate = null
         rowsEntry = null
         rowVehicles = emptyList()
     }
@@ -86,6 +111,30 @@ class ServiceDetailViewModel @Inject constructor(
         val entry = headerEntry ?: return
         if (rowsEntry !== entry) return
         val rows = items.get().orEmpty()
+        val snapshot = fullServiceUpdate
+        if (snapshot != null && snapshot.serviceTripID == entry.serviceTripId) {
+            rows.forEach { row ->
+                row.updateRealtimeStatus(hasFullServiceRealtime(entry),
+                    entry.isCancelled || entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.CANCELLED)
+            }
+            if (snapshot.stops.orEmpty().isNotEmpty() && appliedServiceUpdate !== snapshot) {
+                // service.json constructs scheduled visits on iOS before full-service updates.
+                // A cached selected-stop estimate must not erase the first carried delay.
+                val current = rows.map {
+                    ServiceStopTiming(it.stop?.code.orEmpty(),
+                        if (appliedServiceUpdate == null) it.originalArrivalSecs.takeIf { value -> value > 0 } else it.effectiveArrivalSecs,
+                        if (appliedServiceUpdate == null) it.originalDepartureSecs.takeIf { value -> value > 0 } else it.effectiveDepartureSecs)
+                }
+                val updated = updateServiceStopTimings(current, snapshot.stops.orEmpty())
+                rows.zip(updated).forEach { (row, timing) ->
+                    row.updateTimes(timing.arrival, timing.departure)
+                }
+                android.util.Log.i("TripGoTimetable", "full-service trip=${entry.serviceTripId} updated=${snapshot.realtimeVehicle?.lastUpdateTime} " +
+                    "explicit=${snapshot.stops.orEmpty().take(64)} rendered=${updated.take(64)}")
+                appliedServiceUpdate = snapshot
+            }
+            return
+        }
         val predictions = mutableMapOf<ServiceDetailItemViewModel, Long>()
         fun predict(code: String?, scheduled: Long, departure: Boolean, time: Long?) {
             if (code.isNullOrEmpty() || time == null || time <= 0) return
@@ -99,10 +148,7 @@ class ServiceDetailViewModel @Inject constructor(
             }.singleOrNull()
             row?.let { predictions[it] = time }
         }
-        val startVehicle = rowVehicles.firstOrNull {
-            it.serviceTripId == entry.serviceTripId &&
-                (it.startStopCode == null || it.startStopCode == entry.startStopCode)
-        }
+        val startVehicle = entry.matchingRealtimeVehicle(rowVehicles)
         predict(entry.startStopCode, entry.serviceTime.takeIf { it > 0 } ?: entry.startTimeInSecs,
             true, startVehicle?.arriveAtStartStopTime?.takeIf { it > 0 }
                 ?: entry.realTimeDeparture.toLong().takeIf { it > 0 })
@@ -121,20 +167,40 @@ class ServiceDetailViewModel @Inject constructor(
         }
     }
 
-    internal fun bindRealtimeHeader(updates: Observable<Pair<TimetableEntry, List<RealTimeVehicle>>>) {
+    private fun hasFullServiceRealtime(entry: TimetableEntry): Boolean =
+        entry.realTimeStatus != com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.INCAPABLE &&
+            (entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.IS_REAL_TIME ||
+                fullServiceUpdate?.stops.orEmpty().isNotEmpty() || appliedServiceUpdate != null)
+
+    internal fun bindRealtimeHeader(updates: Observable<Pair<TimetableEntry, List<RealTimeVehicle>>>) =
+        bindRealtimePresentation(updates.map { RealtimePresentation(it.first, it.second) })
+
+    private fun bindRealtimePresentation(updates: Observable<RealtimePresentation>) {
         headerSubscription.set(null)
         headerSubscription.set(
             Observables.combineLatest(headerSelection, updates) { selection, update -> selection to update }
                 .observeOn(AndroidSchedulers.mainThread())
                 .filter { (selection, update) ->
-                    selection.first === headerEntry && update.first === selection.first
+                    selection.first === headerEntry && update.entry === selection.first
                 }
                 .subscribe({ (selection, update) ->
                     val entry = selection.first
-                    val vehicle = update.second.firstOrNull {
-                        it.serviceTripId == entry.serviceTripId &&
-                            (it.startStopCode == null || it.startStopCode == entry.startStopCode)
+                    fullServiceUpdate = update.service
+                    rowVehicles = update.vehicles
+                    updateRowPredictions()
+                    val vehicle = entry.matchingRealtimeVehicle(update.vehicles)
+                    var fullServiceDeparture: Long? = null
+                    if (fullServiceUpdate != null && hasFullServiceRealtime(entry)) {
+                        val matches = items.get().orEmpty().filter { it.stop?.code == entry.startStopCode }
+                        val selectedRow = matches.singleOrNull() ?: matches.singleOrNull { it.originalDepartureSecs == entry.serviceTime }
+                        fullServiceDeparture = selectedRow?.effectiveDepartureSecs
+                        fullServiceDeparture?.let { time -> vehicle?.arriveAtStartStopTime = time }
                     }
+                    android.util.Log.i("TripGoTimetable", "detail trip=${entry.serviceTripId} " +
+                        "stop=${entry.startStopCode} scheduled=${entry.serviceTime} " +
+                        "predicted=${vehicle?.arriveAtStartStopTime?.takeIf { it > 0 }
+                            ?: entry.realTimeDeparture.toLong().takeIf { it > 0 } ?: entry.startTimeInSecs} " +
+                        "updated=${vehicle?.lastUpdateTime} direction=${entry.serviceDirection}")
                     // The map also writes entry.realtimeVehicle. Use this emission directly so
                     // presentation does not depend on subscriber order or mutate the selection.
                     val presentation = TimetableEntry().apply {
@@ -142,9 +208,10 @@ class ServiceDetailViewModel @Inject constructor(
                         startTimeInSecs = entry.startTimeInSecs
                         endTimeInSecs = entry.endTimeInSecs
                         serviceTime = entry.serviceTime
-                        realTimeDeparture = entry.realTimeDeparture
+                        realTimeDeparture = fullServiceDeparture?.toInt() ?: entry.realTimeDeparture
                         realTimeArrival = entry.realTimeArrival
-                        realTimeStatus = entry.realTimeStatus
+                        realTimeStatus = if (fullServiceUpdate != null && hasFullServiceRealtime(entry))
+                            com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.IS_REAL_TIME else entry.realTimeStatus
                         isCancelled = entry.isCancelled
                         realtimeVehicle = vehicle
                     }
@@ -152,8 +219,6 @@ class ServiceDetailViewModel @Inject constructor(
                     secondaryText.set(text)
                     secondaryTextColor.set(ContextCompat.getColor(context, color))
                     updateVehicleInformation(vehicle)
-                    rowVehicles = update.second
-                    updateRowPredictions()
                 }, { Timber.e(it, "Error updating service detail realtime header") })
         )
     }
@@ -343,10 +408,26 @@ class ServiceDetailViewModel @Inject constructor(
     }
 
     fun setup(segment: TripSegment) {
-        headerEntry = null
         resetRowSelection()
+        val entry = TimetableEntry().apply {
+            serviceTripId = segment.serviceTripId
+            stopCode = segment.startStopCode
+            endStopCode = segment.endStopCode
+            serviceTime = segment.timetableStartTime.takeIf { it > 0 } ?: segment.startTimeInSecs
+            startTimeInSecs = serviceTime
+            endTimeInSecs = segment.endTimeInSecs
+            realTimeDeparture = if (segment.isRealTime) segment.startTimeInSecs.toInt() else 0
+            realTimeArrival = if (segment.isRealTime) segment.endTimeInSecs.toInt() else 0
+            realTimeStatus = if (segment.isRealTime) com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.IS_REAL_TIME
+                else com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.CAPABLE
+            operator = segment.serviceOperator
+            realtimeVehicle = segment.realTimeVehicle
+        }
+        headerEntry = entry
+        rowVehicles = entry.realtimeVehicle?.let(::listOf).orEmpty()
         regionService.getRegionByLocationAsync(segment.from)
             .observeOn(AndroidSchedulers.mainThread())
+            .filter { headerEntry === entry }
             .subscribe({
                 val serviceName = segment.serviceDirection?.takeIf { it.isNotBlank() }
                     ?: segment.serviceName
@@ -367,8 +448,14 @@ class ServiceDetailViewModel @Inject constructor(
                     },
                     realTimeVehicle = segment.realTimeVehicle,
                     wheelchairAccessible = segment.wheelchairAccessible,
-                    bicycleAccessible = segment.bicycleAccessible
+                    bicycleAccessible = segment.bicycleAccessible,
+                    schedule = getRealtimeText.execute(it.timezone?.let(DateTimeZone::forID) ?: DateTimeZone.getDefault(), entry, entry.realtimeVehicle)
                 )
+                tertiaryText.set(listOfNotNull(segment.platform?.takeIf { value -> value.isNotBlank() },
+                    segment.serviceOperator?.takeIf { value -> TripKit.getInstance().configs().showOperatorNames() && value.isNotBlank() }
+                ).joinToString(" • "))
+                headerSelection.accept(entry to (it.timezone?.let(DateTimeZone::forID) ?: DateTimeZone.getDefault()))
+                segmentRealtimeSelection.accept(entry to it)
             }, {
                 Timber.e(it)
             })
@@ -414,6 +501,11 @@ class ServiceDetailViewModel @Inject constructor(
                     modeInfo = _entry.modeInfo,
                     travelledBoundaryStopCode = _entry.startStopCode
                 )
+                val platform = _entry.startPlatform?.takeIf { it.isNotBlank() }
+                    ?: _entry.startStopShortName?.takeIf { it.isNotBlank() }
+                tertiaryText.set(listOfNotNull(platform,
+                    _entry.operator?.takeIf { TripKit.getInstance().configs().showOperatorNames() && it.isNotBlank() }
+                ).joinToString(" • "))
                 headerSelection.accept(_entry to (it.timezone?.let(DateTimeZone::forID) ?: _stop.dateTimeZone))
             }, {
                 it.printStackTrace()
@@ -448,7 +540,11 @@ class ServiceDetailViewModel @Inject constructor(
         list.lastOrNull()?.setDrawable(context, ServiceDetailItemViewModel.LineDirection.END)
         items.set(list)
         rowsEntry = headerEntry
+        appliedServiceUpdate = null
         updateRowPredictions()
+        // Rows may load after the first full-service snapshot. Re-render the header from
+        // that same snapshot once selected visit geometry/times are available.
+        headerSelection.value?.takeIf { it.first === headerEntry }?.let { headerSelection.accept(it) }
     }
 
     override fun onCleared() {

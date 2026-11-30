@@ -87,6 +87,7 @@ class ServiceDetailViewModelTest: MockKTest() {
             serviceDetailRepository.getService(any<List<String>>(), any(), any(), any(), any(), any(), any(), any())
         } returns Observable.just(mockk(relaxed = true))
 
+        every { getRealtimeText.execute(any(), any(), any()) } returns Pair("Scheduled", R.color.black1)
         viewModel = ServiceDetailViewModel(
             context,
             regionService,
@@ -143,6 +144,7 @@ class ServiceDetailViewModelTest: MockKTest() {
     fun `preview retains supplied service name when optional direction is absent or blank`() {
         val region = mockk<Region>()
         every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
         every { region.getURLs() } returns arrayListOf("https://api.example.test/")
         every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
         for (direction in listOf(null, "", "   ", "City Circular Quay")) {
@@ -165,6 +167,7 @@ class ServiceDetailViewModelTest: MockKTest() {
     fun `timetable service retains supplied name without a direction`() {
         val region = mockk<Region>()
         every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
         every { region.getURLs() } returns arrayListOf("https://api.example.test/")
         every { region.timezone } returns "UTC"
         every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
@@ -185,6 +188,7 @@ class ServiceDetailViewModelTest: MockKTest() {
     fun `preview does not invent a title when neither service name nor direction is supplied`() {
         val region = mockk<Region>()
         every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
         every { region.getURLs() } returns arrayListOf("https://api.example.test/")
         every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
         viewModel.setup(TripSegment().apply {

@@ -56,6 +56,7 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
     private var stop: ScheduledStop? = null
     private var timetableEntry: TimetableEntry? = null
 
+    private var initialScroll: ServiceDetailInitialScroll? = null
     private var stopMapFocus: ServiceStopMapFocus? = null
     private var mapContributor = TimetableMapContributor(this)
     fun contributor(): TripKitMapContributor = mapContributor
@@ -82,7 +83,7 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
         super.onStart()
         viewModel.startInformationAge()
         if (stop != null && timetableEntry != null) {
-            viewModel.bindRealtimeHeader(mapContributor.viewModel.realtimeServiceUpdates)
+            viewModel.bindFullServiceRealtime(mapContributor.viewModel.fullServiceUpdates)
         }
     }
 
@@ -95,6 +96,8 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
     override fun onDestroyView() {
         viewModel.unbindRealtimeHeader()
         viewModel.stopInformationAge()
+        initialScroll?.clear()
+        initialScroll = null
         stopMapFocus?.clear()
         stopMapFocus = null
         super.onDestroyView()
@@ -128,6 +131,18 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
         viewModel.showCloseButton.set(showCloseButton)
         binding.closeButton.setOnClickListener(onCloseButtonListener)
         viewModel.setAlerts(timetableEntry?.alerts?.filterNotNull())
+
+        val entry = timetableEntry
+        if (entry != null) {
+            initialScroll = ServiceDetailInitialScroll(
+                binding.content.root as androidx.core.widget.NestedScrollView,
+                binding.content.recyclerView,
+                ServiceDetailInitialSelection(
+                    entry.startStopCode ?: stop?.code,
+                    entry.serviceTime.takeIf { it > 0 } ?: entry.startTimeInSecs
+                )
+            ) { viewModel.items.get().orEmpty().map { it.stop } }
+        }
 
         // Notify listener that onViewCreated is triggered
         viewCreatedListener?.onServiceDetailViewCreated(true)

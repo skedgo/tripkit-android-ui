@@ -55,9 +55,7 @@ fun TimetableServicesListCompose(
     ) {
         itemsIndexed(
             items = services,
-            key = { index, item ->
-                "${item.service.serviceTripId}_${item.service.startTimeInSecs}_$index"
-            }
+            key = { _, item -> item.service.departureKey().toString() }
         ) { index, serviceViewModel ->
 
             when (index) {

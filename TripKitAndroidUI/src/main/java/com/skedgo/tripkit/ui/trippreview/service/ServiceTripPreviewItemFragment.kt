@@ -47,6 +47,9 @@ class ServiceTripPreviewItemFragment : BaseFragment<TripPreviewServiceItemBindin
     lateinit var viewModel: ServiceDetailViewModel
 
     @Inject
+    lateinit var realtimeChoreographer: com.skedgo.tripkit.ui.realtime.RealTimeChoreographer
+
+    @Inject
     lateinit var prefs: SharedPreferences
 
     var positionInAdapter = 0
@@ -131,14 +134,17 @@ class ServiceTripPreviewItemFragment : BaseFragment<TripPreviewServiceItemBindin
     override fun onStart() {
         super.onStart()
         viewModel.startInformationAge()
+        viewModel.bindSegmentRealtime(realtimeChoreographer)
     }
 
     override fun onStop() {
+        viewModel.unbindRealtimeHeader()
         viewModel.stopInformationAge()
         super.onStop()
     }
 
     override fun onDestroyView() {
+        viewModel.unbindRealtimeHeader()
         viewModel.stopInformationAge()
         super.onDestroyView()
     }

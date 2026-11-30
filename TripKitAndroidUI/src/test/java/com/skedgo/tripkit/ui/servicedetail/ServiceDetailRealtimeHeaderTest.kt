@@ -96,7 +96,7 @@ class ServiceDetailRealtimeHeaderTest : MockKTest() {
         val selected = entry()
         open(selected)
         assertTrue(viewModel.secondaryText.get().orEmpty().contains("10:51"))
-        assertEquals(ContextCompat.getColor(context, R.color.tripKitError), viewModel.secondaryTextColor.get())
+        assertEquals(ContextCompat.getColor(context, R.color.tripKitWarning), viewModel.secondaryTextColor.get())
 
         emit(selected, vehicle(4))
 
@@ -118,7 +118,7 @@ class ServiceDetailRealtimeHeaderTest : MockKTest() {
         emit(selected, vehicle(4))
 
         assertEquals("4 mins late • 10:49", viewModel.secondaryText.get())
-        assertEquals(ContextCompat.getColor(context, R.color.tripKitError), viewModel.secondaryTextColor.get())
+        assertEquals(ContextCompat.getColor(context, R.color.tripKitWarning), viewModel.secondaryTextColor.get())
     }
 
     @Test
@@ -162,7 +162,7 @@ class ServiceDetailRealtimeHeaderTest : MockKTest() {
         val selected = entry().apply { isCancelled = true }
         open(selected)
         emit(selected, vehicle(0))
-        assertEquals("CANCELLED", viewModel.secondaryText.get())
+        assertEquals("CANCELLED • 10:45", viewModel.secondaryText.get())
         assertEquals(ContextCompat.getColor(context, R.color.tripKitError), viewModel.secondaryTextColor.get())
     }
 
@@ -235,4 +235,10 @@ class ServiceDetailRealtimeHeaderTest : MockKTest() {
         regions.onNext(region)
         assertEquals("4 mins late • 10:49", viewModel.secondaryText.get())
     }
+    @Test fun `selected platform remains in header with full service request`() {
+        val selected = entry().apply { startPlatform = "Platform 3" }
+        open(selected)
+        assertTrue(viewModel.tertiaryText.get().orEmpty().contains("Platform 3"))
+    }
+
 }

@@ -111,7 +111,7 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         val original = stop().apply { arrivalTime = scheduled - 30 }
         rows(original)
         emit()
-        assertEquals("12:45", row().scheduledTime.get())
+        assertEquals("12:44\n12:45", row().scheduledTime.get())
         assertEquals(scheduled, row().originalDepartureSecs)
         assertEquals(scheduled - 30, row().originalArrivalSecs)
         assertNull(row().predictedTimeSecs)
@@ -271,7 +271,11 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         var pinTime = 0L
         every { fetch.load(any(), any()) } returns Single.just(listOf(StopInfo(1, null, false, original, 0, false)) to emptyList())
         every { text.execute(any()) } answers { Observable.just(firstArg<ServiceStop>().departureSecs().toString()) }
-        every { realtime.getRealTimeVehicles(any(), any()) } returns source
+        every { realtime.getServiceUpdates(any(), any()) } returns source.map { vehicles ->
+            com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(selected.serviceTripId!!,
+                vehicles.map { com.skedgo.tripkit.ui.realtime.ServiceStopPrediction(it.startStopCode ?: selected.startStopCode!!, departure = it.arriveAtStartStopTime) },
+                vehicles.firstOrNull())
+        }
         every { creator.toMarkerOptions(any(), any(), any()) } answers {
             pinTime = firstArg<StopInfo>().stop.departureSecs()
             mockk<MarkerOptions>()
@@ -294,7 +298,7 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
             assertEquals(scheduled, pinTime)
             assertEquals("12:45", row().scheduledTime.get())
             assertTrue(viewModel.secondaryText.get()!!.contains("12:45"))
-            verify(exactly = 1) { realtime.getRealTimeVehicles(any(), any()) }
+            verify(exactly = 1) { realtime.getServiceUpdates(any(), any()) }
             draw.assertNoErrors()
         } finally { draw.dispose(); map.onCleared() }
     }
@@ -457,6 +461,114 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         val now = 1_700_000_000_000L
         assertTrue(ServiceInformationAge.format(context, now / 1000 - 55, now).contains("55 seconds ago"))
         assertEquals("", ServiceInformationAge.format(context, 0, now))
+    }
+
+    @Test fun `concrete platform prediction wins over a generic carrier in header and selected row`() {
+        rows(stop())
+        emit(vehicle(scheduled + 180, null), vehicle(scheduled + 120))
+        assertEquals(scheduled + 120, row().predictedTimeSecs)
+        assertTrue(viewModel.secondaryText.get().orEmpty().contains("12:47"))
+    }
+
+    @Test fun `different arrival and departure display both as on iOS`() {
+        rows(stop().apply { arrivalTime = scheduled - 60 })
+        assertEquals("12:44\n12:45", row().scheduledTime.get())
+    }
+    @Test fun `late timetable and detail header use warning semantic colour`() {
+        val formatter = GetRealtimeText(context, mockk(relaxed = true))
+        for (minutes in listOf(4L, 6L)) {
+            val vehicle = vehicle(scheduled + minutes * 60)
+            assertEquals(R.color.tripKitWarning, formatter.execute(timezone, selected, vehicle).second)
+            assertEquals(R.color.tripKitWarning, formatter.getWithIsOnTime(timezone, selected, vehicle).second)
+        }
+    }
+
+    @Test fun `full service late estimates propagate downstream and refresh without compounding`() {
+        val stream = PublishSubject.create<Pair<TimetableEntry, com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        rows(stop("before", scheduled - 180), stop(), stop("next", scheduled + 180).apply { arrivalTime = scheduled + 120 })
+        fun update(delta: Long) = stream.onNext(selected to com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(
+            selected.serviceTripId!!, listOf(com.skedgo.tripkit.ui.realtime.ServiceStopPrediction("209592", departure = scheduled + delta))))
+        update(360)
+        assertEquals("12:51", row(1).scheduledTime.get())
+        assertEquals("12:53\n12:54", row(2).scheduledTime.get())
+        assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.tripKitWarning), row(2).scheduledTimeTextColor.get())
+        assertEquals("12:42", row().scheduledTime.get())
+        update(420)
+        assertEquals("12:54\n12:55", row(2).scheduledTime.get())
+        assertTrue(viewModel.secondaryText.get().orEmpty().contains("12:52"))
+        assertEquals(scheduled + 180, row(2).stop!!.departureSecs())
+    }
+
+    @Test fun `queued full snapshots preserve each emission coherently`() {
+        rows(stop(), stop("next", scheduled + 300))
+        val main = TestScheduler()
+        RxAndroidPlugins.setMainThreadSchedulerHandler { main }
+        val stream = PublishSubject.create<Pair<TimetableEntry, com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        val rendered = mutableListOf<String>()
+        viewModel.secondaryText.addOnPropertyChangedCallback(object : androidx.databinding.Observable.OnPropertyChangedCallback() {
+            override fun onPropertyChanged(sender: androidx.databinding.Observable?, propertyId: Int) { rendered.add(viewModel.secondaryText.get().orEmpty()) }
+        })
+        for (delay in listOf(360L, 420L)) stream.onNext(selected to com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(
+            selected.serviceTripId!!, listOf(com.skedgo.tripkit.ui.realtime.ServiceStopPrediction("209592", departure = scheduled + delay))))
+        main.triggerActions()
+        assertTrue(rendered.toString(), rendered.any { it.startsWith("6 mins late") })
+        assertTrue(rendered.toString(), rendered.last().startsWith("7 mins late"))
+        assertEquals(scheduled + 720, row(1).effectiveDepartureSecs)
+    }
+
+    @Test fun `trip preview segment initializes shared realtime presentation and stops lifecycle binding`() {
+        val choreographer = mockk<com.skedgo.tripkit.ui.realtime.RealTimeChoreographer>()
+        val source = PublishSubject.create<com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>()
+        every { choreographer.getServiceResults(any(), any()) } returns source
+        viewModel.setup(com.skedgo.tripkit.routing.TripSegment().apply {
+            from = com.skedgo.tripkit.common.model.location.Location(-33.89, 151.2)
+            serviceTripId = "preview"; startStopCode = "209592"; endStopCode = "next"
+            serviceName = "Juniors Kingsford"; timetableStartTime = scheduled
+            startTimeInSecs = scheduled + 360; endTimeInSecs = scheduled + 900
+            isRealTime = true
+        })
+        rows(stop(), stop("next", scheduled + 300))
+        viewModel.bindSegmentRealtime(choreographer)
+        source.onNext(com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate("preview",
+            listOf(com.skedgo.tripkit.ui.realtime.ServiceStopPrediction("209592", departure = scheduled + 360))))
+        assertEquals("12:56", row(1).scheduledTime.get())
+        assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.tripKitWarning), row(1).scheduledTimeTextColor.get())
+        assertTrue(source.hasObservers())
+        viewModel.unbindRealtimeHeader()
+        assertFalse(source.hasObservers())
+    }
+
+    @Test fun `full snapshot without stop estimates preserves service realtime availability`() {
+        val stream = PublishSubject.create<Pair<TimetableEntry, com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        stream.onNext(selected to com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(selected.serviceTripId!!))
+        rows(stop(), stop("next", scheduled + 300))
+        assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.tripKitSuccess), row(1).scheduledTimeTextColor.get())
+        assertEquals("12:50", row(1).scheduledTime.get())
+    }
+
+    @Test fun `empty full snapshot does not invent realtime for scheduled service`() {
+        selected.realTimeStatus = RealTimeStatus.CAPABLE
+        val stream = PublishSubject.create<Pair<TimetableEntry, com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        stream.onNext(selected to com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(selected.serviceTripId!!))
+        rows(stop(), stop("next", scheduled + 300))
+        assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.black1), row(1).scheduledTimeTextColor.get())
+        assertEquals("Scheduled • 12:45", viewModel.secondaryText.get())
+    }
+    @Test fun `empty full refresh retains prior stop estimates and realtime status`() {
+        selected.realTimeStatus = RealTimeStatus.CAPABLE
+        val stream = PublishSubject.create<Pair<TimetableEntry, com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        rows(stop(), stop("next", scheduled + 300))
+        stream.onNext(selected to com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(selected.serviceTripId!!,
+            listOf(com.skedgo.tripkit.ui.realtime.ServiceStopPrediction("209592", departure = scheduled + 360))))
+        stream.onNext(selected to com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate(selected.serviceTripId!!))
+        assertEquals("12:56", row(1).scheduledTime.get())
+        assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.tripKitWarning), row(1).scheduledTimeTextColor.get())
+        assertTrue(viewModel.secondaryText.get().orEmpty().startsWith("6 mins late"))
     }
 
 }

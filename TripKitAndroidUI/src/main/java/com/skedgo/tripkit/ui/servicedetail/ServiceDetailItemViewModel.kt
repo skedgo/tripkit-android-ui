@@ -37,16 +37,14 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
         private set
     internal var predictedTimeSecs: Long? = null
         private set
-    private val timeSelections = BehaviorRelay.create<Pair<ServiceStop, Long?>>()
+    internal var effectiveArrivalSecs: Long? = null
+        private set
+    internal var effectiveDepartureSecs: Long? = null
+        private set
+    private val timeSelections = BehaviorRelay.create<ServiceStop>()
 
     init {
-        timeSelections.switchMap { (original, prediction) ->
-            val presentation = if (prediction == null) original else ServiceStop().apply {
-                fillFrom(original)
-                setDepartureSecs(originalDepartureSecs)
-                arrivalTime = originalArrivalSecs
-                if (originalDepartureSecs != 0L) setDepartureSecs(prediction) else arrivalTime = prediction
-            }
+        timeSelections.switchMap { presentation ->
             getStopTimeDisplayText.execute(presentation)
                 .observeOn(AndroidSchedulers.mainThread())
         }.subscribe({ scheduledTime.set(it) }, { Timber.e(it) }).autoClear()
@@ -57,7 +55,25 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
         if (predictedTimeSecs == prediction) return
         predictedTimeSecs = prediction
         updateTimeColor()
-        stop?.let { timeSelections.accept(it to prediction) }
+        updateTimes(
+            if (originalArrivalSecs > 0) (if (originalDepartureSecs == 0L) prediction else null) ?: originalArrivalSecs else null,
+            if (originalDepartureSecs > 0) prediction ?: originalDepartureSecs else null
+        )
+    }
+    internal fun updateTimes(arrival: Long?, departure: Long?) {
+        effectiveArrivalSecs = arrival
+        effectiveDepartureSecs = departure
+        val preferred = departure ?: arrival
+        val original = if (originalDepartureSecs > 0) originalDepartureSecs else originalArrivalSecs
+        predictedTimeSecs = preferred?.takeIf { it != original }
+        updateTimeColor()
+        stop?.let { originalStop ->
+            timeSelections.accept(ServiceStop().apply {
+                fillFrom(originalStop)
+                arrivalTime = arrival ?: 0
+                setDepartureSecs(departure ?: 0)
+            })
+        }
     }
     internal fun updateRealtimeStatus(available: Boolean, cancelled: Boolean) {
         realtimeAvailable = available
@@ -121,14 +137,14 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
     private fun presentWheelchairAccessibility(context: Context, accessible: Boolean?) {
         val accessibility = ServiceAccessibility(context)
         val icon = accessibility.wheelchairIcon(accessible)
-        wheelchairIcon.postValue(icon?.let { ContextCompat.getDrawable(context, it) })
-        wheelchairAccessibleText.postValue(
+        wheelchairIcon.publish(icon?.let { ContextCompat.getDrawable(context, it) })
+        wheelchairAccessibleText.publish(
             if (icon == null) null else context.getString(accessibility.wheelchairText(accessible))
         )
-        wheelchairTint.postValue(
+        wheelchairTint.publish(
             ContextCompat.getColor(context, if (accessible == false) R.color.divider else R.color.white)
         )
-        wheelchairBackground.postValue(
+        wheelchairBackground.publish(
             ContextCompat.getDrawable(
                 context,
                 if (accessible == false) R.drawable.bg_round_corner_no_wheelchair
@@ -148,7 +164,7 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
         predictedTimeSecs = null
         lineColor = _lineColor
         stopName.set(stop.name)
-        isTravelled.postValue(travelled)
+        isTravelled.publish(travelled)
         presentWheelchairAccessibility(context, stop.wheelchairAccessible)
         if (travelled) {
             scheduledTimeTextColor.set(ContextCompat.getColor(context, R.color.black2))
@@ -158,7 +174,15 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
             stopNameColor.set(ContextCompat.getColor(context, R.color.black))
         }
         updateTimeColor()
-        timeSelections.accept(stop to null)
+        effectiveArrivalSecs = originalArrivalSecs.takeIf { it > 0 }
+        effectiveDepartureSecs = originalDepartureSecs.takeIf { it > 0 }
+        timeSelections.accept(stop)
+    }
+
+    // Geometry inputs must be available before the first bound row layout on main.
+    private fun <T> MutableLiveData<T>.publish(value: T) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) this.value = value
+        else postValue(value)
     }
 
 }

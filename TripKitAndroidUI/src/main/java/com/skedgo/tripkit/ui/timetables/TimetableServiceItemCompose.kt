@@ -21,6 +21,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
@@ -72,58 +73,60 @@ fun TimetableServiceItemCompose(
         dimensionResource(R.dimen.cardview_corner_radius_small)
     ),
 ) {
-    val title by viewModel.tertiaryText.observeAsState("")
-    val statusText by viewModel.secondaryText.observeAsState("")
-    val routeNumber by viewModel.serviceNumber.observeAsState("")
-    val footer by viewModel.quaternaryText.observeAsState("")
-    val countdownText by viewModel.countDownTimeText.observeAsState("")
-    val countdownColorInt by viewModel.countDownTimeTextColor.observeAsState(
-        colorResource(R.color.tripKitSuccess).toArgb()
-    )
-    val statusColorInt by viewModel.secondaryTextColor.observeAsState(
-        colorResource(R.color.labelSecondary).toArgb()
-    )
-    val modeInfo by viewModel.modeInfo.observeAsState()
-    val serviceColorInt by viewModel.serviceColor.observeAsState(
-        colorResource(R.color.classification_cheapest).toArgb()
-    )
-    val alphaValue by viewModel.alpha.observeAsState(1f)
-    val isCurrentTrip by viewModel.isCurrentTrip.observeAsState(false)
-    val wheelchairIcon by viewModel.wheelchairIcon.observeAsState()
-    val wheelchairTint by viewModel.wheelchairTint.observeAsState(Color.Unspecified.value.toInt())
-    val wheelchairBackground by viewModel.wheelchairBackgroundTint.observeAsState()
-    val showBicycleAccessible by viewModel.showBicycleAccessible.observeAsState(false)
-    val showOccupancyInfo by viewModel.showOccupancyInfo.observeAsState(false)
-    val isOnTime by viewModel.isOnTime.observeAsState(false)
+    key(viewModel) {
+        val title by viewModel.tertiaryText.observeAsState("")
+        val statusText by viewModel.secondaryText.observeAsState("")
+        val routeNumber by viewModel.serviceNumber.observeAsState("")
+        val footer by viewModel.quaternaryText.observeAsState("")
+        val countdownText by viewModel.countDownTimeText.observeAsState("")
+        val countdownColorInt by viewModel.countDownTimeTextColor.observeAsState(
+            colorResource(R.color.tripKitSuccess).toArgb()
+        )
+        val statusColorInt by viewModel.secondaryTextColor.observeAsState(
+            colorResource(R.color.labelSecondary).toArgb()
+        )
+        val modeInfo by viewModel.modeInfo.observeAsState()
+        val serviceColorInt by viewModel.serviceColor.observeAsState(
+            colorResource(R.color.classification_cheapest).toArgb()
+        )
+        val alphaValue by viewModel.alpha.observeAsState(1f)
+        val isCurrentTrip by viewModel.isCurrentTrip.observeAsState(false)
+        val wheelchairIcon by viewModel.wheelchairIcon.observeAsState()
+        val wheelchairTint by viewModel.wheelchairTint.observeAsState(Color.Unspecified.value.toInt())
+        val wheelchairBackground by viewModel.wheelchairBackgroundTint.observeAsState()
+        val showBicycleAccessible by viewModel.showBicycleAccessible.observeAsState(false)
+        val showOccupancyInfo by viewModel.showOccupancyInfo.observeAsState(false)
+        val isOnTime by viewModel.isOnTime.observeAsState(false)
 
-    val countdownParts = parseCountdown(countdownText.orEmpty())
-    val hasAlerts = viewModel.service.alerts.orEmpty().isNotEmpty()
-    val occupancyIcon = viewModel.occupancyViewModel.drawableLeft.get()
+        val countdownParts = parseCountdown(countdownText.orEmpty())
+        val hasAlerts = viewModel.service.alerts.orEmpty().isNotEmpty()
+        val occupancyIcon = viewModel.occupancyViewModel.drawableLeft.get()
 
-    TimetableServiceItemCard(
-        title = title.orEmpty(),
-        statusText = statusText.orEmpty(),
-        footerText = footer.orEmpty(),
-        routeNumber = routeNumber.orEmpty(),
-        modeInfo = modeInfo,
-        hasAlerts = hasAlerts,
-        showBicycleAccessible = showBicycleAccessible,
-        showOccupancyInfo = showOccupancyInfo,
-        occupancyIcon = occupancyIcon,
-        wheelchairIcon = wheelchairIcon,
-        wheelchairTint = wheelchairTint,
-        wheelchairBackground = wheelchairBackground,
-        countdownValue = countdownParts.first,
-        countdownUnit = countdownParts.second,
-        countdownColor = Color(countdownColorInt),
-        statusColor = Color(statusColorInt),
-        routeColor = Color(serviceColorInt),
-        isCurrentTrip = isCurrentTrip,
-        alphaValue = alphaValue,
-        isOnTime = isOnTime,
-        itemShape = itemShape,
-        onClick = { viewModel.onItemClick.perform() }
-    )
+        TimetableServiceItemCard(
+            title = title.orEmpty(),
+            statusText = statusText.orEmpty(),
+            footerText = footer.orEmpty(),
+            routeNumber = routeNumber.orEmpty(),
+            modeInfo = modeInfo,
+            hasAlerts = hasAlerts,
+            showBicycleAccessible = showBicycleAccessible,
+            showOccupancyInfo = showOccupancyInfo,
+            occupancyIcon = occupancyIcon,
+            wheelchairIcon = wheelchairIcon,
+            wheelchairTint = wheelchairTint,
+            wheelchairBackground = wheelchairBackground,
+            countdownValue = countdownParts.first,
+            countdownUnit = countdownParts.second,
+            countdownColor = Color(countdownColorInt),
+            statusColor = Color(statusColorInt),
+            routeColor = Color(serviceColorInt),
+            isCurrentTrip = isCurrentTrip,
+            alphaValue = alphaValue,
+            isOnTime = isOnTime,
+            itemShape = itemShape,
+            onClick = { viewModel.onItemClick.perform() }
+        )
+    }
 }
 
 @Composable

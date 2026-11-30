@@ -5,9 +5,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LatestServiceResponseToRealTimeVehicleTest {
-    private fun response(trip: String, actual: Boolean = false): LatestServiceResponse = Gson().fromJson(
+    private fun response(trip: String, actual: Boolean = false, prediction: Boolean = false): LatestServiceResponse = Gson().fromJson(
         """{
-          "serviceTripID": "$trip", "startStopCode": "3052", "startTime": 1786555000,
+          "serviceTripID": "$trip", "startStopCode": "3052", "startTime": ${if (actual || prediction) 1786555000 else 0},
           ${if (actual) "\"realtimeVehicle\": {\"label\": \"own-$trip\", \"occupancy\": \"MANY_SEATS_AVAILABLE\", \"location\": {\"lat\": -35.28, \"lng\": 149.13}}," else ""}
           "realtimeVehicleAlternatives": [
             {"label": "other-bus", "occupancy": "FULL", "lastUpdate": 1786554900,
@@ -50,6 +50,24 @@ class LatestServiceResponseToRealTimeVehicleTest {
         assertEquals("another-stop", alternative.startStopCode)
         assertNull(response.realtimeAlternativeVehicle()!!.single().serviceTripId)
         assertEquals(listOf("assigned"), response.toRealTimeVehicles().map { it.serviceTripId })
+    }
+
+    @Test fun `explicit stop prediction survives without an assigned vehicle`() {
+        val vehicle = response("predicted", prediction = true).toRealTimeVehicles().single()
+        assertEquals("predicted", vehicle.serviceTripId)
+        assertEquals("3052", vehicle.startStopCode)
+        assertEquals(1786555000L, vehicle.arriveAtStartStopTime)
+        assertNull(vehicle.location)
+        assertNull(vehicle.occupancy)
+        assertEquals(0L, vehicle.lastUpdateTime)
+        assertTrue(vehicle.components.isNullOrEmpty())
+    }
+    @Test fun `explicit arrival survives without a departure or vehicle`() {
+        val value = Gson().fromJson("""{"serviceTripID":"arrival","endStopCode":"dest","endTime":1786555600}""", LatestServiceResponse::class.java)
+        val vehicle = value.toRealTimeVehicles().single()
+        assertEquals("dest", vehicle.endStopCode)
+        assertEquals(1786555600L, vehicle.arriveAtEndStopTime)
+        assertNull(vehicle.location)
     }
 
 }

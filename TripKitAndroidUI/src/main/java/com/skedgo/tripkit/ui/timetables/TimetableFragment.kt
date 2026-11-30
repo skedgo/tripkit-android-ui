@@ -54,6 +54,7 @@ import com.skedgo.tripkit.ui.views.MultiStateView
 import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.schedulers.Schedulers
+import io.reactivex.subjects.BehaviorSubject
 import io.reactivex.subjects.PublishSubject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,6 +63,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+
+private const val STATE_TIMETABLE_QUERY = "timetableQuery"
 
 class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
 
@@ -160,7 +163,8 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
             }
             field = value
         }
-    private val filterThrottle = PublishSubject.create<String>()
+    // Keep the latest input even when ON_PAUSE disposes a pending debounce.
+    private val filterThrottle = BehaviorSubject.createDefault("")
     private lateinit var binding: TimetableFragmentBinding
     protected var buttons: List<TripKitButton> = emptyList()
     var servicesAreLoaded = false
@@ -182,11 +186,13 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         outState.putStringArrayList(ARG_BOOKING_ACTION, bookingActions)
         outState.putBoolean(ARG_SHOW_SEARCH_FIELD, viewModel.showSearch.value ?: false)
         outState.putBoolean(ARG_SHOW_CLOSE_BUTTON, viewModel.showCloseButton.value ?: false)
+        outState.putString(STATE_TIMETABLE_QUERY, filterThrottle.value.orEmpty())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let { arguments = it }
+        filterThrottle.onNext(savedInstanceState?.getString(STATE_TIMETABLE_QUERY).orEmpty())
 
         bookingActions = cachedBookingActions ?: arguments?.getStringArrayList(ARG_BOOKING_ACTION)
     }
@@ -194,6 +200,10 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
     override fun onResume() {
         super.onResume()
 
+        // Restore the filter before resuming rows, rather than showing unfiltered
+        // departures for another debounce interval beneath a restored query.
+        viewModel.filter.accept(filterThrottle.value.orEmpty())
+        viewModel.startRealtime()
         setObservers()
 
         if (stop == null) {
@@ -201,6 +211,27 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         }
 
         tripSegment = _tripSegment
+    }
+
+    internal fun applyTimetableState(msv: MultiStateView, state: MultiStateView.ViewState) {
+        if (state == MultiStateView.ViewState.EMPTY) {
+            if (
+                activity is OnResultStateListener &&
+                (activity as OnResultStateListener).provideEmptyView() != null
+            ) {
+                msv.setViewForState(
+                    (activity as OnResultStateListener).provideEmptyView()!!,
+                    MultiStateView.ViewState.EMPTY,
+                    true
+                )
+            } else {
+                val emptyView =
+                    LayoutInflater.from(activity).inflate(R.layout.generic_empty_view, null)
+                msv.setViewForState(emptyView, MultiStateView.ViewState.EMPTY, true)
+            }
+        } else {
+            msv.viewState = state
+        }
     }
 
     // TODO code moved from [onResume], breakdown result handling into specific functions
@@ -229,24 +260,7 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         }.addTo(autoDisposable)
 
         viewModel.stateChange.observeOn(AndroidSchedulers.mainThread()).subscribeWithErrorHandling {
-            binding.multiStateView.let { msv ->
-                if (it == MultiStateView.ViewState.EMPTY) {
-                    if (
-                        activity is OnResultStateListener &&
-                        (activity as OnResultStateListener).provideEmptyView() != null
-                    ) {
-                        msv.setViewForState(
-                            (activity as OnResultStateListener).provideEmptyView()!!,
-                            MultiStateView.ViewState.EMPTY,
-                            true
-                        )
-                    } else {
-                        val emptyView =
-                            LayoutInflater.from(activity).inflate(R.layout.generic_empty_view, null)
-                        msv.setViewForState(emptyView, MultiStateView.ViewState.EMPTY, true)
-                    }
-                }
-            }
+            applyTimetableState(binding.multiStateView, it)
         }.addTo(autoDisposable)
 
         viewModel.scrollToNow
@@ -384,6 +398,7 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         binding.departuresSearchSetTimeCompose.setContent {
             TripKitUITheme {
                 TimetableSearchSetTimeCompose(
+                    initialSearchText = filterThrottle.value.orEmpty(),
                     onSearchTextChanged = { searchText ->
                         filterThrottle.onNext(searchText)
                     },
@@ -625,7 +640,6 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         fragment.timeRelay
             .skip(1)
             .subscribeWithErrorHandling {
-                viewModel.stopRealtime()
                 viewModel.services.update(listOf())
                 viewModel.onDateChanged.accept(it)
             }.addTo(autoDisposable)
