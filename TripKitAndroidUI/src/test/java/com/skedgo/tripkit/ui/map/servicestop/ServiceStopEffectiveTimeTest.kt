@@ -11,6 +11,8 @@ import com.skedgo.tripkit.ui.base.MockKTest
 import com.skedgo.tripkit.ui.model.StopInfo
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.realtime.RealTimeChoreographerViewModel
+import com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate
+import com.skedgo.tripkit.ui.realtime.ServiceStopPrediction
 import com.skedgo.tripkit.ui.servicedetail.FetchAndLoadServices
 import com.skedgo.tripkit.ui.servicedetail.GetStopDisplayText
 import io.mockk.every
@@ -53,7 +55,22 @@ class ServiceStopEffectiveTimeTest : MockKTest() {
         every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
         every { fetch.load(any(), any()) } answers { Single.just(stops.toList() to emptyList()) }
         every { text.execute(any()) } answers { Observable.just(firstArg<ServiceStop>().departureSecs().toString()) }
-        every { realtime.getRealTimeVehicles(any(), any()) } returns source
+        // The map consumes full-service stop estimates, independently of located vehicles.
+        every { realtime.getServiceUpdates(any(), any()) } answers {
+            val entry = secondArg<TimetableEntry>()
+            source.map { vehicles ->
+                ServiceRealtimeUpdate(
+                    serviceTripID = vehicles.firstOrNull()?.serviceTripId ?: entry.serviceTripId!!,
+                    stops = vehicles.map { vehicle ->
+                        ServiceStopPrediction(
+                            vehicle.startStopCode ?: entry.startStopCode!!,
+                            departure = vehicle.arriveAtStartStopTime
+                        )
+                    },
+                    realtimeVehicle = vehicles.firstOrNull()
+                )
+            }
+        }
         every { creator.toMarkerOptions(any(), any(), any()) } answers {
             val info = firstArg<StopInfo>()
             drawn += info.stop.code to info.stop.departureSecs()
@@ -146,7 +163,7 @@ class ServiceStopEffectiveTimeTest : MockKTest() {
         source.onNext(listOf(vehicle(scheduled + 360)))
         assertThat(drawn.last().second).isEqualTo(scheduled + 360)
         assertThat(map.values().all { it.isEmpty() }).isTrue()
-        verify(exactly = 1) { realtime.getRealTimeVehicles(any(), any()) }
+        verify(exactly = 1) { realtime.getServiceUpdates(any(), any()) }
     }
 
     @Test
@@ -224,9 +241,14 @@ class ServiceStopEffectiveTimeTest : MockKTest() {
         vm.drawStops.test(); select()
         val tracked = vehicle(0).apply { location = com.skedgo.tripkit.common.model.location.Location(-33.81, 151.21) }
         source.onNext(listOf(tracked))
-        map.assertValueAt(1) { it.single() === tracked }
+        map.assertNoErrors().assertValue {
+            val displayed = it.single()
+            displayed.serviceTripId == tracked.serviceTripId &&
+                displayed.startStopCode == selected.code &&
+                displayed.location === tracked.location && displayed.arriveAtStartStopTime == 0L
+        }
         assertThat(drawn).containsExactly(selected.code!! to scheduled)
-        verify(exactly = 1) { realtime.getRealTimeVehicles(any(), any()) }
+        verify(exactly = 1) { realtime.getServiceUpdates(any(), any()) }
     }
 
     @Test
