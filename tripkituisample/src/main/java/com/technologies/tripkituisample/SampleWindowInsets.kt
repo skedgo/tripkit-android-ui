@@ -2,8 +2,10 @@ package com.technologies.tripkituisample
 
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
 
 /** Keep sample controls outside system bars when the host targets Android 15/16. */
 internal fun AppCompatActivity.applySampleWindowInsets() {
@@ -18,10 +20,18 @@ internal fun AppCompatActivity.applySampleWindowInsets() {
         isAppearanceLightStatusBars = !night
         isAppearanceLightNavigationBars = !night
     }
+    val chrome = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    val ownedTypes = chrome or WindowInsetsCompat.Type.ime()
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-        view.setPadding(left + bars.left, top + bars.top, right + bars.right, bottom + bars.bottom)
-        insets
+        val safeArea = insets.getInsets(ownedTypes)
+        view.setPadding(
+            left + safeArea.left, top + safeArea.top,
+            right + safeArea.right, bottom + safeArea.bottom
+        )
+        WindowInsetsCompat.Builder(insets)
+            .setInsets(ownedTypes, Insets.NONE)
+            .setInsetsIgnoringVisibility(chrome, Insets.NONE)
+            .build()
     }
-    ViewCompat.requestApplyInsets(content)
+    content.doOnAttach { ViewCompat.requestApplyInsets(it) }
 }
