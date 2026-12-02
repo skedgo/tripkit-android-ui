@@ -443,6 +443,9 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         buttons.forEach {
             try {
                 val button = layoutInflater.inflate(it.layoutResourceId, null, false)
+                if (button.id == R.id.shareButton && getString(R.string.share_url).isBlank()) {
+                    return@forEach
+                }
                 button.tag = it.id
                 button.setOnClickListener(this)
                 binding.buttonLayout.addView(button)
@@ -596,7 +599,14 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
 
 
     fun showShareDialog() {
-        viewModel.getShareUrl(getString(R.string.share_url), stop!!)
+        val shareUrl = getString(R.string.share_url)
+        if (shareUrl.isBlank()) return
+        val scheduledStop = stop ?: return
+        val layoutManager = binding.recyclerView.layoutManager as? LinearLayoutManager
+        val firstVisible = layoutManager?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        val lastVisible = layoutManager?.findLastVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        val visibleRows = if (firstVisible >= 0) firstVisible..lastVisible else IntRange.EMPTY
+        viewModel.getShareUrl(shareUrl, scheduledStop, visibleRows)
             .take(1)
             .subscribe({ url: String? ->
                 val intentPartager = Intent(Intent.ACTION_SEND)
