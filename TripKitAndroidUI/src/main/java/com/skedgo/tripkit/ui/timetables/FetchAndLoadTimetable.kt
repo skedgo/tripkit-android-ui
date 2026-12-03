@@ -37,10 +37,23 @@ open class FetchAndLoadTimetable @Inject constructor(
             disembarkationStopCodes,
             region,
             startTimeInSecs
-        ).flatMap { (_, parentStop) ->
-            loadTimetable(
-                embarkationStopCodes, startTimeInSecs
-            ).map { it to parentStop }
+        ).flatMap { (departures, parentStop) ->
+            val departuresByService = departures.groupBy {
+                Triple(it.serviceTripId, it.serviceTime, it.endStopCode.orEmpty())
+            }
+            loadTimetable(embarkationStopCodes, startTimeInSecs).map { entries ->
+                entries.forEach { entry ->
+                    val candidates = departuresByService[
+                        Triple(entry.serviceTripId, entry.serviceTime, entry.endStopCode.orEmpty())
+                    ].orEmpty()
+                    // The cache may contain a row aliased to a parent stop.
+                    val source = candidates.firstOrNull {
+                        it.serviceDetailDeparture?.boardingStopCode == entry.startStopCode
+                    } ?: candidates.singleOrNull()
+                    entry.serviceDetailDeparture = source?.serviceDetailDeparture
+                }
+                entries to parentStop
+            }
         }
     }
 

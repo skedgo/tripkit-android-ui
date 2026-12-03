@@ -8,6 +8,7 @@ import com.skedgo.tripkit.common.model.stop.ScheduledStop
 import com.skedgo.tripkit.data.database.timetables.ServiceAlertMapper
 import com.skedgo.tripkit.data.database.timetables.ServiceAlertsDao
 import com.skedgo.tripkit.ui.data.CursorToServiceConverter
+import com.skedgo.tripkit.ui.model.ServiceDetailDeparture
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.provider.TimetableProvider
 import com.skedgo.tripkit.ui.utils.Optional
@@ -84,5 +85,33 @@ class FetchAndLoadTimetableTest {
         // Validate emitted result
         testObserver.assertComplete()
         assertEquals(true, expectedTimetableEntries.isNotEmpty())
+    }
+    @Test
+    fun `cached timetable row keeps its existing status and carries raw inputs for service detail`() {
+        val boarding = mockk<ScheduledStop> {
+            every { wheelchairAccessible } returns false
+        }
+        val departure = ServiceDetailDeparture(true, "platform", boarding, null)
+        val fetched = TimetableEntry().apply {
+            serviceTripId = "trip"
+            serviceTime = this@FetchAndLoadTimetableTest.startTimeInSecs
+            this.serviceDetailDeparture = departure
+        }
+        val cached = TimetableEntry().apply {
+            serviceTripId = "trip"
+            serviceTime = this@FetchAndLoadTimetableTest.startTimeInSecs
+            stopCode = "StopA"
+            wheelchairAccessible = true
+        }
+        every { fetchTimetable.execute(any(), any(), any(), any()) } returns
+            Single.just(listOf(fetched) to expectedParentStop)
+        every { converter.apply(any()) } returns cached
+
+        val row = fetchAndLoadTimetable.execute(
+            embarkationStopCodes, disembarkationStopCodes, region, startTimeInSecs
+        ).blockingGet().first.single()
+
+        assertEquals(true, row.wheelchairAccessible)
+        assertEquals(departure, row.serviceDetailDeparture)
     }
 }

@@ -24,6 +24,7 @@ import com.skedgo.tripkit.servicedetail.ServiceDetailRepository
 import com.skedgo.tripkit.ui.BR
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.RxViewModel
+import com.skedgo.tripkit.ui.model.ServiceDetailDeparture
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
@@ -31,6 +32,7 @@ import com.skedgo.tripkit.ui.timetables.GetServiceTitleText
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
 import com.skedgo.tripkit.ui.trip.details.viewmodel.ServiceAlertViewModel
 import com.skedgo.tripkit.ui.utils.TapAction
+import com.skedgo.tripkit.ui.utils.combineWheelchairAccessibility
 import io.reactivex.android.schedulers.AndroidSchedulers
 import me.tatarka.bindingcollectionadapter2.ItemBinding
 import org.joda.time.DateTimeZone
@@ -54,6 +56,9 @@ class ServiceDetailViewModel @Inject constructor(
         }
     }
 
+    private var showKnownServiceAccessibility = false
+    private var standaloneDeparture: ServiceDetailDeparture? = null
+    private var serviceRequestId = 0
     private var serviceWheelchairAccessible: Boolean? = null
     private var serviceBicycleAccessible: Boolean? = null
 
@@ -103,12 +108,29 @@ class ServiceDetailViewModel @Inject constructor(
     val isLoading: LiveData<Boolean> = _isLoading
 
     private fun updateAccessibility() {
-        val icon = accessibility.wheelchairIcon(serviceWheelchairAccessible)
+        val icon = if (showKnownServiceAccessibility) {
+            when (serviceWheelchairAccessible) {
+                true -> R.drawable.ic_wheelchair
+                false -> R.drawable.ic_wheelchair_not_accessible
+                null -> null
+            }
+        } else {
+            accessibility.wheelchairIcon(serviceWheelchairAccessible)
+        }
         wheelchairIcon.set(icon?.let { ContextCompat.getDrawable(context, it) })
         showWheelchairAccessible.set(icon != null)
-        wheelchairAccessibleText.set(if (icon == null) null else
-            context.getString(accessibility.wheelchairText(serviceWheelchairAccessible)))
-        val bicycleVisible = accessibility.showBicycle(serviceBicycleAccessible)
+        wheelchairAccessibleText.set(icon?.let {
+            context.getString(when (serviceWheelchairAccessible) {
+                true -> R.string.wheelchair_accessible
+                false -> R.string.not_wheelchair_accessible
+                null -> R.string.wheelchair_accessibility_unknown
+            })
+        })
+        val bicycleVisible = if (showKnownServiceAccessibility) {
+            serviceBicycleAccessible == true
+        } else {
+            accessibility.showBicycle(serviceBicycleAccessible)
+        }
         _showBicycleAccessible.value = bicycleVisible
         showExpandableMenu.set(showOccupancyInfo.get() || icon != null || bicycleVisible)
         if (!showExpandableMenu.get()) isExpandableMenuExpanded.set(false)
@@ -195,11 +217,21 @@ class ServiceDetailViewModel @Inject constructor(
             )
         }
 
+        val departure = standaloneDeparture
+        val requestId = ++serviceRequestId
         request.doOnSubscribe {
             _isLoading.postValue(true)
         }.subscribe(
             {
                 _isLoading.postValue(false)
+                if (departure != null) {
+                    val response = it
+                    AndroidSchedulers.mainThread().scheduleDirect {
+                        if (requestId == serviceRequestId) {
+                            updateDownloadedAccessibility(response, serviceId, departure)
+                        }
+                    }.autoClear()
+                }
                 processResponse(it, travelledBoundaryStopCode)
             }, {
                 _isLoading.postValue(false)
@@ -210,6 +242,8 @@ class ServiceDetailViewModel @Inject constructor(
     }
 
     fun setup(segment: TripSegment) {
+        showKnownServiceAccessibility = false
+        standaloneDeparture = null
         regionService.getRegionByLocationAsync(segment.from)
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe({
@@ -249,6 +283,25 @@ class ServiceDetailViewModel @Inject constructor(
         regionService.getRegionByLocationAsync(_stop)
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe({
+                // Trip Preview uses the segment overload and retains its preference filtering.
+                showKnownServiceAccessibility =
+                    context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility)
+                standaloneDeparture = if (showKnownServiceAccessibility) {
+                    val departure = _entry.serviceDetailDeparture
+                    val boardingCode = departure?.boardingStopCode ?: _entry.startStopCode
+                    val boarding = departure?.boardingStop ?: boardingCode?.takeIf(String::isNotBlank)?.let { code ->
+                        if (_stop.code == code) _stop else _stop.children.orEmpty().firstOrNull { it.code == code }
+                    }
+                    val alighting = departure?.alightingStop?.takeIf { !_entry.pairIdentifier.isNullOrBlank() }
+                    ServiceDetailDeparture(
+                        if (departure == null) _entry.wheelchairAccessible else departure.wheelchairAccessible,
+                        boardingCode,
+                        boarding,
+                        alighting
+                    )
+                } else {
+                    null
+                }
                 val serviceName = if (_entry.serviceName.isNullOrEmpty()) {
                     getServiceTertiaryText.execute(_entry)
                 } else if (_entry.serviceName != _entry.serviceDirection) {
@@ -270,7 +323,17 @@ class ServiceDetailViewModel @Inject constructor(
                     endStopCode = null,
                     embarkation = _entry.startTimeInSecs,
                     realTimeVehicle = _entry.realtimeVehicle,
-                    wheelchairAccessible = _entry.wheelchairAccessible,
+                    wheelchairAccessible = standaloneDeparture.let { standalone ->
+                        if (standalone == null) {
+                            _entry.wheelchairAccessible
+                        } else {
+                            combineWheelchairAccessibility(
+                                standalone.wheelchairAccessible,
+                                standalone.boardingStop?.wheelchairAccessible,
+                                standalone.alightingStop?.wheelchairAccessible
+                            )
+                        }
+                    },
                     bicycleAccessible = _entry.bicycleAccessible,
                     schedule = getRealtimeText.execute(
                         it.timezone?.let(DateTimeZone::forID) ?: _stop.dateTimeZone,
@@ -283,6 +346,48 @@ class ServiceDetailViewModel @Inject constructor(
             }, {
                 it.printStackTrace()
             }).autoClear()
+    }
+
+    private fun updateDownloadedAccessibility(
+        response: ServiceResponse,
+        serviceId: String,
+        departure: ServiceDetailDeparture
+    ) {
+        var requestedServiceId = serviceId
+        var previousServiceId: String? = null
+        var serviceShape: Shape? = null
+        var boardingVisit: ServiceStop? = null
+        for (shape in response.shapes()) {
+            if (shape.encodedWaypoints.isNullOrEmpty()) continue
+            val shapeServiceId = shape.serviceTripId
+            // Match the iOS shape conversion's assignments to the requested service.
+            if (shapeServiceId == null || previousServiceId == null ||
+                shapeServiceId == previousServiceId || shapeServiceId == requestedServiceId
+            ) {
+                requestedServiceId = shapeServiceId ?: requestedServiceId
+                serviceShape = shape
+                if (boardingVisit == null && !departure.boardingStopCode.isNullOrBlank()) {
+                    boardingVisit = shape.stops.orEmpty().firstOrNull {
+                        it.code == departure.boardingStopCode
+                    }
+                }
+            }
+            previousServiceId = shapeServiceId ?: requestedServiceId
+        }
+
+        val loadedShape = serviceShape ?: return
+        val boarding = if (departure.boardingStop != null) {
+            departure.boardingStop.wheelchairAccessible
+        } else {
+            boardingVisit?.wheelchairAccessible
+        }
+        serviceWheelchairAccessible = combineWheelchairAccessibility(
+            loadedShape.wheelchairAccessible,
+            boarding,
+            departure.alightingStop?.wheelchairAccessible
+        )
+        serviceBicycleAccessible = loadedShape.bicycleAccessible
+        updateAccessibility()
     }
 
     fun processResponse(response: ServiceResponse, travelledBoundaryStopCode: String? = null) {
