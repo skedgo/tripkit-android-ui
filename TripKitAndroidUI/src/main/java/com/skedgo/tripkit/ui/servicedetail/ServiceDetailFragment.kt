@@ -16,6 +16,7 @@ import com.skedgo.tripkit.ui.core.BaseTripKitFragment
 import com.skedgo.tripkit.ui.core.addTo
 import com.skedgo.tripkit.ui.databinding.ServiceDetailFragmentBinding
 import com.skedgo.tripkit.ui.map.home.TripKitMapContributor
+import com.skedgo.tripkit.ui.model.ServiceDetailDeparture
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.timetables.ARG_TIMETABLE_ENTRY
 import com.skedgo.tripkit.ui.timetables.TimetableMapContributor
@@ -23,6 +24,10 @@ import io.reactivex.android.schedulers.AndroidSchedulers
 import javax.inject.Inject
 
 class ServiceDetailFragment : BaseTripKitFragment() {
+    private companion object {
+        const val ARG_SERVICE_DETAIL_DEPARTURE = "service_detail_departure"
+    }
+
     interface OnScheduledStopClickListener {
         fun onScheduledStopClicked(stop: ServiceStop)
     }
@@ -110,7 +115,9 @@ class ServiceDetailFragment : BaseTripKitFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         stop = arguments?.getParcelable(ARG_STOP)
-        timetableEntry = arguments?.getParcelable(ARG_TIMETABLE_ENTRY)
+        timetableEntry = arguments?.getParcelable<TimetableEntry>(ARG_TIMETABLE_ENTRY)?.apply {
+            serviceDetailDeparture = arguments?.getParcelable<ServiceDetailDeparture>(ARG_SERVICE_DETAIL_DEPARTURE)
+        }
         val showCloseButton =
             arguments?.getBoolean(com.skedgo.tripkit.ui.timetables.ARG_SHOW_CLOSE_BUTTON, false)
                 ?: false
@@ -175,6 +182,7 @@ class ServiceDetailFragment : BaseTripKitFragment() {
             val fragment = ServiceDetailFragment()
             args.putParcelable(ARG_STOP, stop)
             args.putParcelable(ARG_TIMETABLE_ENTRY, timetableEntry)
+            args.putParcelable(ARG_SERVICE_DETAIL_DEPARTURE, timetableEntry?.serviceDetailDeparture)
             args.putBoolean(ARG_SHOW_CLOSE_BUTTON, showCloseButton)
             fragment.arguments = args
             // Set the listener in the fragment

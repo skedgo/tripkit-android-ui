@@ -6,6 +6,7 @@ import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
+import com.google.gson.Gson
 import com.skedgo.TripKit
 import com.skedgo.tripkit.ServiceResponse
 import com.skedgo.tripkit.common.model.region.Region
@@ -18,6 +19,7 @@ import com.skedgo.tripkit.routing.ServiceColor
 import com.skedgo.tripkit.servicedetail.ServiceDetailRepository
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.base.MockKTest
+import com.skedgo.tripkit.ui.model.DeparturesResponse
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
@@ -135,6 +137,181 @@ class ServiceDetailViewModelTest: MockKTest() {
         assertNull(viewModel.wheelchairIcon.get())
         assertFalse(viewModel.showBicycleAccessible.value == true)
         assertFalse(viewModel.showExpandableMenu.get())
+    }
+
+    private fun serviceDetailEntry(): TimetableEntry {
+        val region: Region = mockk()
+        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
+        every { region.name } returns "AU_ACT_Canberra"
+        every { region.getURLs() } returns arrayListOf("https://api.example.com/")
+        every { region.timezone } returns "UTC"
+        every { getRealtimeText.execute(DateTimeZone.UTC, any(), null) } returns Pair("Scheduled", R.color.black1)
+        every { context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility) } returns true
+        return TimetableEntry().apply {
+            serviceName = "Bus Service"
+            serviceDirection = serviceName
+        }
+    }
+
+    @Test
+    fun `configured service detail shows known wheelchair status with either preference value`() {
+        val service = serviceDetailEntry()
+        for (information in listOf(false, true)) {
+            wheelchairInformation = information
+            service.wheelchairAccessible = true
+            viewModel.setup(stop, service)
+            assertTrue(viewModel.showWheelchairAccessible.get())
+            assertEquals("Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+
+            service.wheelchairAccessible = false
+            viewModel.setup(stop, service)
+            assertTrue(viewModel.showWheelchairAccessible.get())
+            assertEquals("Not Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+
+            service.wheelchairAccessible = null
+            viewModel.setup(stop, service)
+            assertFalse(viewModel.showWheelchairAccessible.get())
+            assertNull(viewModel.wheelchairIcon.get())
+        }
+    }
+
+    @Test
+    fun `configured service detail shows confirmed bike racks alongside wheelchair status regardless of modes`() {
+        val service = serviceDetailEntry().apply { wheelchairAccessible = true }
+        wheelchairInformation = false
+        for (modes in listOf(
+            mapOf("cy_bic" to false),
+            mapOf("cy_bic" to true),
+            mapOf("cy_bic" to false, "me_mic_e-sco" to true)
+        )) {
+            every { preferences.all } returns modes
+            every { preferences.getBoolean("cy_bic", any()) } returns modes.getValue("cy_bic")
+            service.bicycleAccessible = true
+            viewModel.setup(stop, service)
+            assertTrue(viewModel.showBicycleAccessible.value == true)
+            assertTrue(viewModel.showWheelchairAccessible.get())
+            assertTrue(viewModel.showExpandableMenu.get())
+
+            for (status in listOf(false, null)) {
+                service.bicycleAccessible = status
+                viewModel.setup(stop, service)
+                assertFalse(viewModel.showBicycleAccessible.value == true)
+            }
+        }
+        verify(exactly = 0) { context.getSharedPreferences(any(), any()) }
+    }
+
+    private fun mappedDeparture(
+        service: Boolean?,
+        wrapper: Boolean?,
+        boarding: Boolean?,
+        alighting: Boolean? = null,
+        boardingFromParent: Boolean = false
+    ): TimetableEntry {
+        serviceDetailEntry()
+        val stopJson = """{"code":"start","wheelchairAccessible":$boarding}"""
+        val stopRecords = if (boardingFromParent) {
+            """"parentStops":[{"code":"parent","children":[$stopJson]}],"stops":["""
+        } else {
+            """"stops":[$stopJson,"""
+        }
+        return Gson().fromJson(
+            """
+            {
+              "embarkationStops": [{
+                "stopCode":"start",
+                "wheelchairAccessible":$wrapper,
+                "services":[{
+                  "serviceTripID":"trip",
+                  "serviceName":"Bus Service",
+                  "serviceDirection":"Bus Service",
+                  "wheelchairAccessible":$service,
+                  "endStopCode":"end"
+                }]
+              }],
+              $stopRecords{"code":"end","wheelchairAccessible":$alighting}]
+            }
+            """.trimIndent(),
+            DeparturesResponse::class.java
+        ).apply { processEmbarkationStopList() }.serviceList!!.single().apply {
+            if (alighting != null) pairIdentifier = "start-end"
+        }
+    }
+
+    @Test
+    fun `configured header reads the actual boarding and alighting stops instead of the wrapper`() {
+        val cases = listOf(
+            mappedDeparture(true, null, false) to "Not Wheelchair Accessible",
+            mappedDeparture(null, true, null) to null,
+            mappedDeparture(true, null, true, false) to "Not Wheelchair Accessible",
+            mappedDeparture(null, false, true) to "Wheelchair Accessible",
+            mappedDeparture(true, null, false, boardingFromParent = true) to "Not Wheelchair Accessible"
+        )
+        for ((entry, expected) in cases) {
+            viewModel.setup(stop, entry)
+            assertEquals(expected, viewModel.wheelchairAccessibleText.get())
+        }
+    }
+
+    @Test
+    fun `loaded shape replaces departure wheelchair and rack data in the configured header`() {
+        val updates = io.reactivex.subjects.PublishSubject.create<ServiceResponse>()
+        every {
+            serviceDetailRepository.getService(any<List<String>>(), any(), any(), any(), any(), any(), any(), any())
+        } returns updates
+        wheelchairInformation = false
+        bikeVisible = false
+        val entry = mappedDeparture(true, null, null).apply { bicycleAccessible = true }
+        viewModel.setup(stop, entry)
+        assertEquals("Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+        assertEquals(true, viewModel.showBicycleAccessible.value)
+
+        fun emitShape(flags: String) {
+            updates.onNext(Gson().fromJson(
+                """{"shapes":[{"serviceTripID":"trip","encodedWaypoints":"path"$flags}]}""",
+                ServiceResponse::class.java
+            ))
+        }
+
+        emitShape("")
+        assertNull(viewModel.wheelchairAccessibleText.get())
+        assertEquals(false, viewModel.showBicycleAccessible.value)
+
+        emitShape(""","wheelchairAccessible":false,"bicycleAccessible":true""")
+        assertEquals("Not Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+        assertEquals(true, viewModel.showBicycleAccessible.value)
+
+        emitShape(""","wheelchairAccessible":true,"bicycleAccessible":false""")
+        assertEquals("Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+        assertEquals(false, viewModel.showBicycleAccessible.value)
+    }
+
+    @Test
+    fun `unconfigured standalone service detail still filters by preferences`() {
+        val service = serviceDetailEntry().apply {
+            wheelchairAccessible = true
+            bicycleAccessible = true
+        }
+        every { context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility) } returns false
+        wheelchairInformation = false
+        bikeVisible = false
+
+        viewModel.setup(stop, service)
+
+        assertFalse(viewModel.showWheelchairAccessible.get())
+        assertFalse(viewModel.showBicycleAccessible.value == true)
+    }
+
+    @Test
+    fun `shared setup outside standalone service detail still filters by preferences in configured apps`() {
+        every { context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility) } returns true
+        wheelchairInformation = false
+        bikeVisible = false
+
+        setupAccessibility(true, true)
+
+        assertFalse(viewModel.showWheelchairAccessible.get())
+        assertFalse(viewModel.showBicycleAccessible.value == true)
     }
 
     @Test

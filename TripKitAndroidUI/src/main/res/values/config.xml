@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <bool name="trip_kit_use_service_color">false</bool>
-    <string name="share_url">http://tripgo.me/stop/</string>
+    <bool name="trip_kit_show_known_service_accessibility">false</bool>
+    <string name="share_url"></string>
 </resources>
