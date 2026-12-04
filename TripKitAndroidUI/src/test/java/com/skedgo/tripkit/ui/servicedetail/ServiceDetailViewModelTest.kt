@@ -185,6 +185,56 @@ class ServiceDetailViewModelTest: MockKTest() {
     }
 
     @Test
+    fun `standalone title prefixes the platform and keeps only an enabled operator in the caption`() {
+        val region = mockk<Region>()
+        every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
+        every { region.getURLs() } returns arrayListOf("https://api.example.test/")
+        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
+        val configs = tripKit.configs()
+        every { configs.showOperatorNames() } returns false
+        every { getServiceTertiaryText.execute(any()) } returns "Platform 3 • Newcastle"
+
+        val departure = TimetableEntry().apply {
+            serviceTripId = "T9-service"
+            serviceName = "Northern Line"
+            serviceDirection = "Central"
+            operator = "Sydney Trains"
+            startPlatform = "1"
+            startStopShortName = "2"
+        }
+
+        viewModel.setup(stop, departure)
+        assertEquals("1 ⋅ Central", viewModel.stationName.get())
+        assertEquals(null, viewModel.tertiaryText.get())
+
+        departure.apply {
+            startPlatform = "Platform 3"
+            serviceDirection = "Newcastle"
+            serviceName = null
+        }
+        every { configs.showOperatorNames() } returns true
+        viewModel.setup(stop, departure)
+        assertEquals("Platform 3 ⋅ Newcastle", viewModel.stationName.get())
+        assertEquals("Sydney Trains", viewModel.tertiaryText.get())
+
+        departure.apply {
+            startPlatform = " "
+            serviceDirection = "Central"
+            serviceName = "Northern Line"
+        }
+        viewModel.setup(stop, departure)
+        assertEquals("2 ⋅ Central", viewModel.stationName.get())
+        assertEquals("Sydney Trains", viewModel.tertiaryText.get())
+
+        every { configs.showOperatorNames() } returns false
+        departure.startStopShortName = null
+        viewModel.setup(stop, departure)
+        assertEquals("Central", viewModel.stationName.get())
+        assertEquals(null, viewModel.tertiaryText.get())
+    }
+
+    @Test
     fun `preview does not invent a title when neither service name nor direction is supplied`() {
         val region = mockk<Region>()
         every { region.name } returns "AU_NSW_Sydney"
@@ -263,7 +313,13 @@ class ServiceDetailViewModelTest: MockKTest() {
             )
         } returns Observable.just(mockk(relaxed = true))
 
+        every { context.getString(R.string.service_share_host) } returns "https://www.choosehowyoumove.co.uk"
+
         viewModel.setup(stop, timetableEntry)
+        assertEquals(
+            "https://www.choosehowyoumove.co.uk/service/GB_ENG_Leicester/lecdpmtw/service-trip-id",
+            viewModel.serviceShareUrl.value
+        )
 
         verify(exactly = 1) {
             getRealtimeText.execute(

@@ -443,6 +443,58 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         assertEquals(android.view.View.GONE, binding.tvLastUpdatedLabel.visibility)
     }
 
+    @Test fun `standalone information stays above the full-height stop viewport`() {
+        mockkObject(com.skedgo.tripkit.ui.TripKitUI.Companion)
+        every { com.skedgo.tripkit.ui.TripKitUI.getInstance() } returns mockk(relaxed = true)
+        val themed = android.view.ContextThemeWrapper(context, R.style.AppTheme)
+        val binding = com.skedgo.tripkit.ui.databinding.ServiceDetailFragmentBinding.inflate(
+            android.view.LayoutInflater.from(themed)
+        )
+        binding.viewModel = viewModel
+        binding.placeInformationAboveStops()
+        binding.content.occupancyList.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
+            context, androidx.recyclerview.widget.RecyclerView.HORIZONTAL, false
+        )
+
+        fun viewportHeight(sheetHeight: Int): Int {
+            binding.executePendingBindings()
+            val exact = android.view.View.MeasureSpec.EXACTLY
+            binding.root.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                android.view.View.MeasureSpec.makeMeasureSpec(sheetHeight, exact)
+            )
+            binding.root.layout(0, 0, 400, sheetHeight)
+            assertEquals(sheetHeight, binding.content.root.bottom)
+            assertEquals(binding.serviceInformation.bottom, binding.content.root.top)
+            return binding.content.root.height
+        }
+
+        val withoutInfo = viewportHeight(420)
+        assertEquals(0, binding.serviceInformation.height)
+        assertEquals(android.view.View.GONE, binding.content.details.visibility)
+        val accessibleEntry = selected.apply {
+            wheelchairAccessible = false
+            startPlatform = "1"
+            serviceDirection = "Central"
+        }
+        viewModel.setup(ScheduledStop().apply { code = "209592" }, accessibleEntry)
+        emit(vehicle().apply {
+            lastUpdateTime = System.currentTimeMillis() / 1000 - 55
+            components = listOf(listOf(com.skedgo.tripkit.routing.ImmutableVehicleComponent.builder()
+                .occupancy("MANY_SEATS_AVAILABLE").build()))
+        })
+        val partial = viewportHeight(420)
+        assertEquals(binding.serviceInformation, binding.content.motionLayout.parent)
+        assertEquals("1 ⋅ Central", binding.stopName.text.toString())
+        assertEquals(android.view.View.GONE, binding.content.details.visibility)
+        assertEquals(android.view.View.VISIBLE, binding.content.wheelchairLabel.visibility)
+        assertEquals(android.view.View.VISIBLE, binding.content.occupancyLabel.visibility)
+        assertEquals(android.view.View.VISIBLE, binding.content.tvLastUpdatedLabel.visibility)
+        assertTrue(binding.content.occupancyLabel.text.isNotBlank())
+        assertEquals(binding.serviceInformation.height, withoutInfo - partial)
+        assertEquals(400, viewportHeight(820) - partial)
+    }
+
     @Test fun `fresh realtime occupancy replaces previous data and missing vehicle clears it`() {
         emit(vehicle().apply { components = listOf(listOf(com.skedgo.tripkit.routing.ImmutableVehicleComponent.builder().occupancy("MANY_SEATS_AVAILABLE").build())) })
         assertTrue(viewModel.showOccupancyInfo.get())

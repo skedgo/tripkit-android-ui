@@ -66,12 +66,12 @@ class ServiceDetailInitialScrollLayoutTest {
         verifyPosition(4)
     }
     @Test fun `last row gets enough bottom room to reach top`() {
-        verifyPosition(9)
+        verifyPosition(9, viewport = 700)
     }
     @Test fun `attached view receives delayed response and scrolls to stop eighteen`() {
         verifyPosition(18, 24)
     }
-    private fun verifyPosition(selected: Int, count: Int = 10) {
+    private fun verifyPosition(selected: Int, count: Int = 10, viewport: Int = 300) {
         val scroll = androidx.core.widget.NestedScrollView(context)
         val content = android.widget.LinearLayout(context).apply { orientation = 1 }
         val header = android.view.View(context)
@@ -97,8 +97,8 @@ class ServiceDetailInitialScrollLayoutTest {
         activity.setContentView(scroll)
         fun layout() {
             scroll.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(300, android.view.View.MeasureSpec.EXACTLY))
-            scroll.layout(0, 0, 400, 300)
+                android.view.View.MeasureSpec.makeMeasureSpec(viewport, android.view.View.MeasureSpec.EXACTLY))
+            scroll.layout(0, 0, 400, viewport)
         }
         layout()
         scroll.viewTreeObserver.dispatchOnPreDraw()
@@ -106,6 +106,9 @@ class ServiceDetailInitialScrollLayoutTest {
         available = stops
         repeat(3) { layout(); scroll.viewTreeObserver.dispatchOnPreDraw() }
         assertEquals(60 + selected * 100, scroll.scrollY)
+        assertEquals("Bottom room must not clip the scroll viewport", 0, scroll.paddingBottom)
+        scroll.scrollTo(0, recycler.bottom)
+        assertTrue("The final stop is reachable", recycler.bottom - scroll.scrollY <= scroll.height)
         scroll.scrollTo(0, 10)
         repeat(3) { layout(); scroll.viewTreeObserver.dispatchOnPreDraw() }
         assertEquals(10, scroll.scrollY)

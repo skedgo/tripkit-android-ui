@@ -29,10 +29,23 @@
             android:layout_marginTop="8dp"
             android:layout_marginBottom="8dp"
             android:text="@{viewModel.stationName}"
-            app:layout_constraintEnd_toStartOf="@+id/closeButton"
+            app:layout_constraintEnd_toStartOf="@+id/shareButton"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="Stop Name" />
+
+        <ImageButton
+            android:id="@+id/shareButton"
+            android:layout_width="@dimen/close_button_size"
+            android:layout_height="@dimen/close_button_size"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/share"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/stopName"
+            app:layout_constraintEnd_toStartOf="@+id/closeButton"
+            app:layout_constraintTop_toTopOf="@id/stopName"
+            app:srcCompat="@drawable/ic_share"
+            app:tint="@color/labelPrimary" />
 
         <ImageButton
             android:id="@+id/closeButton"
@@ -97,6 +110,14 @@
                 tools:text="Scheduled" />
         </LinearLayout>
 
+        <FrameLayout
+            android:id="@+id/serviceInformation"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/iconLayout" />
+
         <include
             android:id="@+id/content"
             layout="@layout/service_detail_fragment_content"
@@ -105,7 +126,8 @@
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/iconLayout"
+            app:layout_constraintTop_toBottomOf="@id/serviceInformation"
+            bind:hideEmptyDetails="@{true}"
             bind:viewModel="@{viewModel}" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>

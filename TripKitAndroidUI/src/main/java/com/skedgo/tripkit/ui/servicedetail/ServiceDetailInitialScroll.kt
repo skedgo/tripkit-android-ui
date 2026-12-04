@@ -30,7 +30,6 @@ internal class ServiceDetailInitialScroll(
     private val selection: ServiceDetailInitialSelection,
     private val stops: () -> List<ServiceStop?>
 ) : ViewTreeObserver.OnPreDrawListener {
-    private val originalBottomPadding = scroll.paddingBottom
     private var loggedSelection = false
 
     init { scroll.viewTreeObserver.addOnPreDrawListener(this) }
@@ -49,17 +48,15 @@ internal class ServiceDetailInitialScroll(
         val rect = Rect(0, 0, row.width, row.height)
         scroll.offsetDescendantRectToMyCoords(row, rect)
         val content = scroll.getChildAt(0) ?: return true
-        // Like iOS, leave room below the last visit so it can reach the top.
-        val room = (scroll.height - scroll.paddingTop - originalBottomPadding -
-            (content.height - rect.top)).coerceAtLeast(0)
-        val padding = originalBottomPadding + room
-        if (scroll.paddingBottom != padding) {
-            scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, padding)
+        val target = (rect.top - scroll.paddingTop).coerceAtLeast(0)
+        val viewport = scroll.height - scroll.paddingTop - scroll.paddingBottom
+        // Put the trailing room inside the scrolling child so the viewport stays usable.
+        val room = (target + viewport - recycler.bottom).coerceAtLeast(0)
+        if (content.paddingBottom != room) {
+            content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, room)
             return true
         }
-        scroll.scrollTo(0, rect.top)
-        android.util.Log.i("TripGoTimetable", "scroll-position index=$position target=${rect.top} actual=${scroll.scrollY} " +
-            "viewport=${scroll.height} content=${content.height} recycler=${recycler.height} padding=${scroll.paddingBottom}")
+        scroll.scrollTo(0, target)
         selection.didScroll()
         clear()
         return true

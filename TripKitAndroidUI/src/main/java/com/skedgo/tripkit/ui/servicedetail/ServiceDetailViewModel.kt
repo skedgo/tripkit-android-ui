@@ -69,6 +69,8 @@ class ServiceDetailViewModel @Inject constructor(
     val secondaryText = ObservableField<String>()
     val secondaryTextColor: ObservableInt = ObservableInt()
     private var headerEntry: TimetableEntry? = null
+    private val _serviceShareUrl = MutableLiveData<String?>(null)
+    internal val serviceShareUrl: LiveData<String?> = _serviceShareUrl
     private val headerSelection = BehaviorRelay.create<Pair<TimetableEntry, DateTimeZone>>()
     private val headerSubscription = SerialDisposable().apply { autoClear() }
     private val serviceRequest = SerialDisposable().apply { autoClear() }
@@ -465,6 +467,7 @@ class ServiceDetailViewModel @Inject constructor(
     }
 
     fun setup(_stop: ScheduledStop, _entry: TimetableEntry) {
+        _serviceShareUrl.value = null
         resetRowSelection()
         headerEntry = _entry
         rowVehicles = _entry.realtimeVehicle?.let(::listOf).orEmpty()
@@ -472,16 +475,26 @@ class ServiceDetailViewModel @Inject constructor(
             .observeOn(AndroidSchedulers.mainThread())
             .filter { headerEntry === _entry }
             .subscribe({
-                val serviceName = if (_entry.serviceName.isNullOrEmpty()) {
-                    getServiceTertiaryText.execute(_entry)
+                _serviceShareUrl.value = createServiceShareUrl(
+                    context.getString(R.string.service_share_host),
+                    it.name,
+                    _entry.startStopCode,
+                    _entry.serviceTripId
+                )
+                val platform = _entry.startPlatform?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: _entry.startStopShortName?.trim()?.takeIf { it.isNotEmpty() }
+                val direction = _entry.serviceDirection?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: _entry.serviceName?.takeIf { it.isNotBlank() }
+                val serviceTitle = if (platform == null && _entry.serviceName.isNullOrEmpty()) {
+                    getServiceTertiaryText.execute(_entry).trim()
                 } else {
-                    _entry.serviceDirection?.takeIf { it.isNotBlank() } ?: _entry.serviceName
+                    listOfNotNull(platform, direction).joinToString(" ⋅ ")
                 }
                 setup(
                     region = it.name.orEmpty(),
                     regionUrls = it.getURLs(),
                     serviceId = _entry.serviceTripId.orEmpty(),
-                    serviceName = serviceName,
+                    serviceName = serviceTitle,
                     serviceNumber = _entry.serviceNumber,
                     serviceColor = _entry.serviceColor,
                     operator = _entry.operator,
@@ -501,11 +514,9 @@ class ServiceDetailViewModel @Inject constructor(
                     modeInfo = _entry.modeInfo,
                     travelledBoundaryStopCode = _entry.startStopCode
                 )
-                val platform = _entry.startPlatform?.takeIf { it.isNotBlank() }
-                    ?: _entry.startStopShortName?.takeIf { it.isNotBlank() }
-                tertiaryText.set(listOfNotNull(platform,
-                    _entry.operator?.takeIf { TripKit.getInstance().configs().showOperatorNames() && it.isNotBlank() }
-                ).joinToString(" • "))
+                tertiaryText.set(_entry.operator?.takeIf {
+                    TripKit.getInstance().configs().showOperatorNames() && it.isNotBlank()
+                })
                 headerSelection.accept(_entry to (it.timezone?.let(DateTimeZone::forID) ?: _stop.dateTimeZone))
             }, {
                 it.printStackTrace()

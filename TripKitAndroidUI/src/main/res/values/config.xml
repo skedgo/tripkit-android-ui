@@ -2,4 +2,5 @@
 <resources>
     <bool name="trip_kit_use_service_color">false</bool>
     <string name="share_url">http://tripgo.me/stop/</string>
+    <string name="service_share_host" translatable="false"></string>
 </resources>

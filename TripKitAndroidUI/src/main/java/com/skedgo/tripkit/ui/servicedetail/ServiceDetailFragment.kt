@@ -1,8 +1,12 @@
 package com.skedgo.tripkit.ui.servicedetail
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.skedgo.rxtry.subscribeWithErrorHandling
@@ -121,6 +125,18 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
     override fun onCreated(savedInstance: Bundle?) {
         binding.lifecycleOwner = viewLifecycleOwner
         binding.viewModel = viewModel
+        binding.placeInformationAboveStops()
+        viewModel.serviceShareUrl.observe(viewLifecycleOwner) { url ->
+            binding.shareButton.isVisible = url != null
+        }
+        binding.shareButton.setOnClickListener {
+            val url = viewModel.serviceShareUrl.value ?: return@setOnClickListener
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+            }
+            startActivity(Intent.createChooser(send, null))
+        }
         binding.content.occupancyList.layoutManager =
             LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
         stop = arguments?.getParcelable(ARG_STOP)
@@ -193,4 +209,15 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
         }
     }
 
+}
+
+/** Keep the bound information card visible when the standalone stop list auto-scrolls. */
+internal fun ServiceDetailFragmentBinding.placeInformationAboveStops() {
+    val panel = content.motionLayout
+    val panelTopMargin = (panel.layoutParams as ViewGroup.MarginLayoutParams).topMargin
+    (panel.parent as ViewGroup).removeView(panel)
+    serviceInformation.addView(panel, FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = panelTopMargin })
 }

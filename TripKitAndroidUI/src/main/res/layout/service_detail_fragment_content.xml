@@ -5,11 +5,15 @@
 
     <data>
 
+        <import type="android.text.TextUtils" />
         <import type="android.view.View" />
 
         <variable
             name="viewModel"
             type="com.skedgo.tripkit.ui.servicedetail.ServiceDetailViewModel" />
+        <variable
+            name="hideEmptyDetails"
+            type="boolean" />
     </data>
 
     <androidx.core.widget.NestedScrollView
@@ -29,6 +33,7 @@
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="8dp"
                 android:text="@{viewModel.tertiaryText}"
+                android:visibility="@{hideEmptyDetails &amp;&amp; TextUtils.isEmpty(viewModel.tertiaryText) ? View.GONE : View.VISIBLE}"
                 android:textColor="@color/black1"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
@@ -154,13 +159,21 @@
 
             </androidx.constraintlayout.widget.ConstraintLayout>
 
+            <androidx.constraintlayout.widget.Barrier
+                android:id="@+id/informationBottom"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:barrierDirection="bottom"
+                app:barrierAllowsGoneWidgets="false"
+                app:constraint_referenced_ids="details,motionLayout" />
+
             <ProgressBar
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:indeterminate="true"
                 android:visibility="@{viewModel.isLoading()}"
-                app:layout_constraintTop_toBottomOf="@id/motionLayout" />
+                app:layout_constraintTop_toBottomOf="@id/informationBottom" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvAlerts"
@@ -173,7 +186,7 @@
                 app:alertClickListener="@{viewModel.alertClickListener}"
                 app:alerts="@{viewModel.alerts}"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                app:layout_constraintTop_toBottomOf="@id/motionLayout"
+                app:layout_constraintTop_toBottomOf="@id/informationBottom"
                 tools:itemCount="2"
                 tools:listitem="@layout/item_service_alert"
                 tools:visibility="visible" />
