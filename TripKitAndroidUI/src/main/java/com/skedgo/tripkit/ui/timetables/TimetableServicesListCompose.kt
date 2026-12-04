@@ -62,6 +62,7 @@ fun TimetableServicesListCompose(
                 0 -> {
                     TimetableServiceItemCompose(
                         viewModel = serviceViewModel,
+                        showOnTimeIcon = fromPreview,
                         itemShape = RoundedCornerShape(
                             topStart = dimensionResource(R.dimen.cardview_corner_radius_medium),
                             topEnd = dimensionResource(R.dimen.cardview_corner_radius_medium),
@@ -73,6 +74,7 @@ fun TimetableServicesListCompose(
                 services.lastIndex -> (
                     TimetableServiceItemCompose(
                         viewModel = serviceViewModel,
+                        showOnTimeIcon = fromPreview,
                         itemShape = RoundedCornerShape(
                             bottomStart = dimensionResource(R.dimen.cardview_corner_radius_medium),
                             bottomEnd = dimensionResource(R.dimen.cardview_corner_radius_medium),
@@ -82,7 +84,7 @@ fun TimetableServicesListCompose(
                     )
                     )
                 else -> {
-                    TimetableServiceItemCompose(viewModel = serviceViewModel)
+                    TimetableServiceItemCompose(viewModel = serviceViewModel, showOnTimeIcon = fromPreview)
                 }
             }
         }

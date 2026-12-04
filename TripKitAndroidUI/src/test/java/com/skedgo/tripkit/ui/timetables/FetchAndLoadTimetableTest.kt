@@ -101,4 +101,39 @@ class FetchAndLoadTimetableTest {
         assertEquals("platform", result.single().stopCode)
     }
 
+    @Test
+    fun `Now keeps the API estimate on the matching concrete cached departure`() {
+        val apiRow = TimetableEntry().apply {
+            serviceTripId = "trip"
+            stopCode = "StopA"
+            startStop = ScheduledStop().apply { code = "platform" }
+            startTimeInSecs = this@FetchAndLoadTimetableTest.startTimeInSecs - 300
+            realTimeDeparture = (startTimeInSecs + 600).toInt()
+        }
+        val cachedRow = TimetableEntry().apply {
+            serviceTripId = "trip"
+            stopCode = "platform"
+            startTimeInSecs = apiRow.startTimeInSecs
+        }
+        every { fetchTimetable.execute(any(), any(), any(), any()) } returns
+            Single.just(listOf(apiRow) to expectedParentStop)
+        every { converter.apply(any()) } returns cachedRow
+
+        val (rows, _) = fetchAndLoadTimetable.executeWithPredictions(
+            embarkationStopCodes, null, region, startTimeInSecs
+        ).blockingGet()
+
+        assertEquals("platform", rows.single().stopCode)
+        assertEquals(apiRow.realTimeDeparture.toLong(), realTimeDeparture(rows.single()))
+        verify {
+            context.contentResolver.query(
+                TimetableProvider.SCHEDULED_SERVICES_URI,
+                null,
+                any(),
+                match { it.first() == (apiRow.startTimeInSecs - 1).toString() },
+                any()
+            )
+        }
+    }
+
 }

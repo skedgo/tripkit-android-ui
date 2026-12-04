@@ -10,13 +10,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.viewModels
@@ -58,6 +61,8 @@ import io.reactivex.subjects.BehaviorSubject
 import io.reactivex.subjects.PublishSubject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -65,6 +70,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 private const val STATE_TIMETABLE_QUERY = "timetableQuery"
+private const val STATE_TIMETABLE_OPENED = "timetableOpened"
 
 class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
 
@@ -168,6 +174,8 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
     private lateinit var binding: TimetableFragmentBinding
     protected var buttons: List<TripKitButton> = emptyList()
     var servicesAreLoaded = false
+    private val isStopTimetable get() = tripSegment == null && !fromPreview
+    private var pendingInitialNowScroll by mutableStateOf(false)
     private var servicesForCompose by mutableStateOf<List<ServiceViewModel>>(emptyList())
     private var servicesLazyListState: LazyListState? = null
     private var lastLoadRequestSize = -1
@@ -187,12 +195,14 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         outState.putBoolean(ARG_SHOW_SEARCH_FIELD, viewModel.showSearch.value ?: false)
         outState.putBoolean(ARG_SHOW_CLOSE_BUTTON, viewModel.showCloseButton.value ?: false)
         outState.putString(STATE_TIMETABLE_QUERY, filterThrottle.value.orEmpty())
+        if (isStopTimetable) outState.putBoolean(STATE_TIMETABLE_OPENED, servicesAreLoaded)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let { arguments = it }
         filterThrottle.onNext(savedInstanceState?.getString(STATE_TIMETABLE_QUERY).orEmpty())
+        servicesAreLoaded = savedInstanceState?.getBoolean(STATE_TIMETABLE_OPENED) == true
 
         bookingActions = cachedBookingActions ?: arguments?.getStringArrayList(ARG_BOOKING_ACTION)
     }
@@ -273,15 +283,23 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
                 scrollToNowPosition()
             }.addTo(autoDisposable)
 
-        val buffer = if (tripSegment == null) {
-            TimeUtils.InMillis.MINUTE * 10
+        if (isStopTimetable) {
+            viewModel.initialNowScroll
+                .subscribeWithErrorHandling { pendingInitialNowScroll = true }
+                .addTo(autoDisposable)
+            viewModel.openNow(scroll = !servicesAreLoaded)
+            servicesAreLoaded = true
         } else {
-            (60 * 20)
+            val buffer = if (tripSegment == null) {
+                TimeUtils.InMillis.MINUTE * 10
+            } else {
+                (60 * 20)
+            }
+            viewModel.downloadTimetable.accept(
+                (tripSegment?.startTimeInSecs
+                    ?: System.currentTimeMillis()) - buffer
+            )
         }
-        viewModel.downloadTimetable.accept(
-            (tripSegment?.startTimeInSecs
-                ?: System.currentTimeMillis()) - buffer
-        )
 
         viewModel.actionChosen.observeOn(AndroidSchedulers.mainThread())
             .subscribeWithErrorHandling {
@@ -350,7 +368,7 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
             .observeOn(AndroidSchedulers.mainThread())
             .subscribeWithErrorHandling { servicesList ->
                 servicesForCompose = servicesList
-                if(!servicesAreLoaded) {
+                if (!isStopTimetable && !servicesAreLoaded) {
                     scrollToNowPosition()
                     servicesAreLoaded = true
                 }
@@ -435,6 +453,22 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
                         }
                     }
                 }
+                if (isStopTimetable) {
+                    LaunchedEffect(lazyListState) {
+                        lazyListState.interactionSource.interactions.collect { interaction ->
+                            if (interaction is DragInteraction.Start) cancelInitialNowScroll()
+                        }
+                    }
+                    LaunchedEffect(lazyListState, pendingInitialNowScroll) {
+                        if (!pendingInitialNowScroll) return@LaunchedEffect
+                        snapshotFlow { lazyListState.layoutInfo.totalItemsCount }.first { it > 0 }
+                        if (!lazyListState.isScrollInProgress) {
+                            val position = viewModel.getStopNowPosition()
+                            if (position in servicesForCompose.indices) lazyListState.scrollToItem(position)
+                        }
+                        pendingInitialNowScroll = false
+                    }
+                }
                 TimetableServicesListCompose(
                     services = servicesForCompose,
                     listState = lazyListState,
@@ -515,6 +549,7 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         updateTitleIcon()
 
         binding.goToNowButton.setOnClickListener {
+            if (isStopTimetable) cancelInitialNowScroll()
             scrollToNowPosition()
         }
 
@@ -590,6 +625,11 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         }
     }
 
+    private fun cancelInitialNowScroll() {
+        viewModel.cancelInitialNowScroll()
+        pendingInitialNowScroll = false
+    }
+
     private fun scrollToNowPosition(loadDelay: Long = 0) {
         lifecycleScope.launch {
             delay(loadDelay)
@@ -640,6 +680,7 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
         fragment.timeRelay
             .skip(1)
             .subscribeWithErrorHandling {
+                if (isStopTimetable) cancelInitialNowScroll()
                 viewModel.services.update(listOf())
                 viewModel.onDateChanged.accept(it)
             }.addTo(autoDisposable)
@@ -793,6 +834,10 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
     //  than using the same instance and just updating the stop
     fun updateStop(stop: ScheduledStop) {
         servicesAreLoaded = false
+        if (isStopTimetable && isResumed) {
+            pendingInitialNowScroll = false
+            servicesAreLoaded = viewModel.prepareNowStopChange()
+        }
         this.stop = stop
         viewModel.setText(requireContext())
     }

@@ -73,6 +73,17 @@ fun TimetableServiceItemCompose(
         dimensionResource(R.dimen.cardview_corner_radius_small)
     ),
 ) {
+    TimetableServiceItemCompose(viewModel, showOnTimeIcon = true, itemShape = itemShape)
+}
+
+@Composable
+internal fun TimetableServiceItemCompose(
+    viewModel: ServiceViewModel,
+    showOnTimeIcon: Boolean,
+    itemShape: RoundedCornerShape = RoundedCornerShape(
+        dimensionResource(R.dimen.cardview_corner_radius_small)
+    ),
+) {
     key(viewModel) {
         val title by viewModel.tertiaryText.observeAsState("")
         val statusText by viewModel.secondaryText.observeAsState("")
@@ -122,7 +133,7 @@ fun TimetableServiceItemCompose(
             routeColor = Color(serviceColorInt),
             isCurrentTrip = isCurrentTrip,
             alphaValue = alphaValue,
-            isOnTime = isOnTime,
+            isOnTime = showOnTimeIcon && isOnTime,
             itemShape = itemShape,
             onClick = { viewModel.onItemClick.perform() }
         )
