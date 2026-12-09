@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.gson.Gson
+import com.skedgo.rxtry.subscribeWithErrorHandling
 import com.skedgo.tripkit.common.model.realtimealert.RealtimeAlert
 import com.skedgo.tripkit.data.regions.RegionService
 import com.skedgo.tripkit.routing.Trip
@@ -18,6 +19,7 @@ import com.skedgo.tripkit.routing.TripGroup
 import com.skedgo.tripkit.routing.TripSegment
 import com.skedgo.tripkit.ui.TripKitUI
 import com.skedgo.tripkit.ui.core.BaseTripKitPagerFragment
+import com.skedgo.tripkit.ui.core.addTo
 import com.skedgo.tripkit.ui.databinding.TripPreviewServiceItemBinding
 import com.skedgo.tripkit.ui.servicedetail.AlertClickListener
 import com.skedgo.tripkit.ui.servicedetail.ServiceDetailViewModel
@@ -56,6 +58,15 @@ class ServiceTripPreviewItemFragment : BaseTripKitPagerFragment() {
     override fun onAttach(context: Context) {
         TripKitUI.getInstance().tripPreviewComponent().inject(this)
         super.onAttach(context)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The stops come from service.json, which keys them by stopSequence; routing.json's don't.
+        // autoDisposable stops polling on pause.
+        viewModel.realTimeUpdates()
+            .subscribeWithErrorHandling { }
+            .addTo(autoDisposable)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
