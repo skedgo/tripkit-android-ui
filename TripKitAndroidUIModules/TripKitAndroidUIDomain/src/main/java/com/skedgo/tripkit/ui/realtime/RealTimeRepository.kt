@@ -12,6 +12,6 @@ interface RealTimeRepository {
     fun getMapUpdates(region: String, elements: List<IRealTimeElement>): Single<List<RealTimeVehicle>> =
         getUpdates(region, elements)
 
-    /** Predictions for every stop of the service, by requesting it without a start stop. */
-    fun getServiceUpdates(region: String, serviceTripId: String, operator: String?): Single<List<StopPrediction>>
+    /** The vehicle and predictions for every stop of the service, by requesting it without a start stop. */
+    fun getServiceUpdates(region: String, serviceTripId: String, operator: String?): Single<ServiceRealTime>
 }

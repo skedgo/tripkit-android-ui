@@ -116,6 +116,15 @@ class ServiceDetailViewModel @Inject constructor(
 
     private val realTimeService = BehaviorRelay.create<RealTimeService>()
 
+    /** The vehicle the header shows. */
+    private var vehicle: RealTimeVehicle? = null
+
+    private fun showVehicle(vehicle: RealTimeVehicle?) {
+        this.vehicle = vehicle
+        vehicle?.let { occupancyViewModel.setOccupancy(it, false) }
+        showOccupancyInfo.set(occupancyViewModel.hasInformation())
+    }
+
     private fun updateAccessibility() {
         val icon = accessibility.wheelchairIcon(serviceWheelchairAccessible)
         wheelchairIcon.set(icon?.let { ContextCompat.getDrawable(context, it) })
@@ -167,8 +176,7 @@ class ServiceDetailViewModel @Inject constructor(
             tertiaryText.set(operator)
         }
 
-        realTimeVehicle?.let { occupancyViewModel.setOccupancy(it, false) }
-        showOccupancyInfo.set(occupancyViewModel.hasInformation())
+        showVehicle(realTimeVehicle)
 
         serviceWheelchairAccessible = wheelchairAccessible
         serviceBicycleAccessible = bicycleAccessible
@@ -336,8 +344,8 @@ class ServiceDetailViewModel @Inject constructor(
     }
 
     /**
-     * Polls real-time for every stop of the service and shows it in the rows. Subscribe while the
-     * service is on screen.
+     * Polls real-time for the whole service and shows it in the rows, and its vehicle in the
+     * header when newer. Subscribe while the service is on screen.
      */
     fun realTimeUpdates(): Observable<List<StopRealTimes?>> =
         realTimeService.switchMap { service ->
@@ -348,8 +356,17 @@ class ServiceDetailViewModel @Inject constructor(
                 service.serviceTripId,
                 service.operator
             )
-                .map { predictions -> applyStopPredictions(rows.map { it.second }, predictions) }
                 .observeOn(AndroidSchedulers.mainThread())
+                .doOnNext { realTime ->
+                    // The screen's vehicle can come from a more recent per-visit request
+                    realTime.vehicle
+                        ?.takeIf { it.lastUpdateTime > (vehicle?.lastUpdateTime ?: Long.MIN_VALUE) }
+                        ?.let {
+                            showVehicle(it)
+                            updateAccessibility()
+                        }
+                }
+                .map { realTime -> applyStopPredictions(rows.map { it.second }, realTime.stops) }
                 .doOnNext { realTimes ->
                     rows.zip(realTimes).forEach { (row, times) -> row.first.setRealTimes(context, times) }
                 }

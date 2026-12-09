@@ -4,7 +4,7 @@ import com.skedgo.tripkit.common.agenda.IRealTimeElement
 import com.skedgo.tripkit.data.regions.RegionService
 import com.skedgo.tripkit.routing.RealTimeVehicle
 import com.skedgo.tripkit.ui.realtime.RealTimeRepository
-import com.skedgo.tripkit.ui.realtime.StopPrediction
+import com.skedgo.tripkit.ui.realtime.ServiceRealTime
 import io.reactivex.Observable
 import io.reactivex.Single
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -31,7 +31,7 @@ class RealTimeRepositoryImpl @Inject constructor(
         region: String,
         serviceTripId: String,
         operator: String?
-    ): Single<List<StopPrediction>> {
+    ): Single<ServiceRealTime> {
         val service = ImmutableLatestService.builder()
             .operator(operator.orEmpty())
             .serviceTripID(serviceTripId)
@@ -40,9 +40,11 @@ class RealTimeRepositoryImpl @Inject constructor(
         // The response can include other trips run by the same vehicle
         return request(region, listOf(service))
             .map { latestResponse ->
-                latestResponse.services()
-                    .filter { it.serviceTripID() == serviceTripId }
-                    .flatMap { it.toStopPredictions() }
+                val services = latestResponse.services().filter { it.serviceTripID() == serviceTripId }
+                ServiceRealTime(
+                    vehicle = services.firstNotNullOfOrNull { it.toRealTimeVehicles().firstOrNull() },
+                    stops = services.flatMap { it.toStopPredictions() }
+                )
             }
     }
 
