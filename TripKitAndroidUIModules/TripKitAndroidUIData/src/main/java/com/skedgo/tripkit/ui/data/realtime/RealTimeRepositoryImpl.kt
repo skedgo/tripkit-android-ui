@@ -4,6 +4,7 @@ import com.skedgo.tripkit.common.agenda.IRealTimeElement
 import com.skedgo.tripkit.data.regions.RegionService
 import com.skedgo.tripkit.routing.RealTimeVehicle
 import com.skedgo.tripkit.ui.realtime.RealTimeRepository
+import com.skedgo.tripkit.ui.realtime.StopPrediction
 import io.reactivex.Observable
 import io.reactivex.Single
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -26,11 +27,50 @@ class RealTimeRepositoryImpl @Inject constructor(
         elements: List<IRealTimeElement>
     ): Single<List<RealTimeVehicle>> = requestUpdates(region, elements, true)
 
+    override fun getServiceUpdates(
+        region: String,
+        serviceTripId: String,
+        operator: String?
+    ): Single<List<StopPrediction>> {
+        val service = ImmutableLatestService.builder()
+            .operator(operator.orEmpty())
+            .serviceTripID(serviceTripId)
+            .build()
+
+        // The response can include other trips run by the same vehicle
+        return request(region, listOf(service))
+            .map { latestResponse ->
+                latestResponse.services()
+                    .filter { it.serviceTripID() == serviceTripId }
+                    .flatMap { it.toStopPredictions() }
+            }
+    }
+
     private fun requestUpdates(
         region: String,
         elements: List<IRealTimeElement>,
         includeAlternatives: Boolean
     ): Single<List<RealTimeVehicle>> =
+        // Deferred so that each poll reads the elements' current times
+        Single.defer {
+            val latestServices = elements.map {
+                ImmutableLatestService.builder()
+                    .operator(it.operator)
+                    .serviceTripID(it.serviceTripId)
+                    .startStopCode(it.startStopCode)
+                    .endStopCode(it.endStopCode)
+                    .startTime(it.startTimeInSeconds)
+                    .build()
+            }
+            request(region, latestServices)
+        }
+            .map { latestResponse ->
+                latestResponse.services().flatMap {
+                    if (includeAlternatives) it.toMapRealTimeVehicles() else it.toRealTimeVehicles()
+                }
+            }
+
+    private fun request(region: String, services: List<LatestService>): Single<LatestResponse> =
         regionService.getRegionByNameAsync(region)
             .flatMap {
                 Observable.fromIterable(it.getURLs())
@@ -43,19 +83,9 @@ class RealTimeRepositoryImpl @Inject constructor(
                     .toString()
             }
             .map { url ->
-                val latestServices = elements.map {
-                    ImmutableLatestService.builder()
-                        .operator(it.operator)
-                        .serviceTripID(it.serviceTripId)
-                        .startStopCode(it.startStopCode)
-                        .endStopCode(it.endStopCode)
-                        .startTime(it.startTimeInSeconds)
-                        .build()
-                }
-
                 val requestBody = ImmutableLatestRequestBody.builder()
                     .region(region)
-                    .services(latestServices)
+                    .services(services)
                     .build()
 
                 latestApi.request(url, requestBody)
@@ -63,9 +93,4 @@ class RealTimeRepositoryImpl @Inject constructor(
             .scan { a, b -> a.onErrorResumeNext { b } }
             .lastOrError()
             .flatMap { it }
-            .map { latestResponse ->
-                latestResponse.services().flatMap {
-                    if (includeAlternatives) it.toMapRealTimeVehicles() else it.toRealTimeVehicles()
-                }
-            }
 }

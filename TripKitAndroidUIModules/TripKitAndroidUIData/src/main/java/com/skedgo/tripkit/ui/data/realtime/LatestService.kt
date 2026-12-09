@@ -11,7 +11,8 @@ import org.immutables.value.Value
 interface LatestService {
     fun operator(): String
     fun serviceTripID(): String
-    fun startStopCode(): String
-    fun startTime(): Long
+    /** Leave out, with [startTime], to get predictions for all of the service's stops. */
+    fun startStopCode(): String?
+    fun startTime(): Long?
     fun endStopCode(): String?
 }
