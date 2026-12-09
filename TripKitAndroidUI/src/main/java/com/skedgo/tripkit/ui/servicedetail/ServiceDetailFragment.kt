@@ -92,6 +92,11 @@ class ServiceDetailFragment : BaseTripKitFragment() {
                 }
                 focus.select { mapContributor.serviceStopClick(stop) }
             }.addTo(autoDisposable)
+
+        // autoDisposable stops polling on pause
+        viewModel.realTimeUpdates()
+            .subscribeWithErrorHandling { }
+            .addTo(autoDisposable)
     }
 
     override fun onCreateView(

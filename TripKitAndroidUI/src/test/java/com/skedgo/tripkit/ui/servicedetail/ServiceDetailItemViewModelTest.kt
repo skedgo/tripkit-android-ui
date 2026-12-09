@@ -54,6 +54,30 @@ class ServiceDetailItemViewModelTest: MockKTest() {
     }
 
     @Test
+    fun `setRealTimes shows the real-time time above the timetable time`() {
+        every { stop.displayTime } returns 1_796_796_780_000
+        every { stop.departureSecs() } returns 1_796_796_780
+        every { getStopTimeDisplayText.execute(stop, 1_796_796_900_000) } returns Observable.just("10:15")
+        every { getStopTimeDisplayText.execute(stop, 1_796_796_780_000) } returns Observable.just("10:13")
+        viewModel.stop = stop
+
+        viewModel.setRealTimes(context, StopRealTimes(1_796_796_900, 1_796_796_900))
+
+        assertEquals("10:15\n10:13", viewModel.scheduledTime.get().toString())
+    }
+
+    @Test
+    fun `setRealTimes without times keeps the timetable time`() {
+        every { stop.name } returns "Test Stop"
+        every { getStopTimeDisplayText.execute(stop) } returns Observable.just("10:13")
+        viewModel.setStop(context, stop, _lineColor = 0, travelled = false)
+
+        viewModel.setRealTimes(context, null)
+
+        assertEquals("10:13", viewModel.scheduledTime.get())
+    }
+
+    @Test
     fun `setDrawable should update lineDrawable based on LineDirection`() {
         every { ContextCompat.getDrawable(context, R.drawable.service_line_start) } returns ninePatchDrawable
         every { ContextCompat.getDrawable(context, R.drawable.service_line_middle) } returns ninePatchDrawable

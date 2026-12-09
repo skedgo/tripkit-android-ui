@@ -15,9 +15,14 @@ open class GetStopTimeDisplayText @Inject constructor(
     val printTime: PrintTime
 ) {
 
-    open fun execute(stop: ServiceStop): Observable<String> {
+    open fun execute(stop: ServiceStop): Observable<String> =
+        Observable.fromCallable { stop.displayTime }
+            .flatMap { execute(stop, it) }
+
+    /** Prints [timeInMillis] in the time zone of the region that [stop] is in. */
+    open fun execute(stop: ServiceStop, timeInMillis: Long): Observable<String> {
         return Observable
-            .fromCallable { stop.displayTime }
+            .just(timeInMillis)
             .let {
                 Observable.combineLatest(it,
                     regionService.getRegionByLocationAsync(stop),

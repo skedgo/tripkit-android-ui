@@ -19,6 +19,8 @@ import com.skedgo.tripkit.servicedetail.ServiceDetailRepository
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.base.MockKTest
 import com.skedgo.tripkit.ui.model.TimetableEntry
+import com.skedgo.tripkit.ui.realtime.RealTimeChoreographer
+import com.skedgo.tripkit.ui.realtime.StopPrediction
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
@@ -54,6 +56,7 @@ class ServiceDetailViewModelTest: MockKTest() {
     private val serviceViewModelProvider: Provider<ServiceDetailItemViewModel> = mockk()
     private val getServiceTertiaryText: GetServiceTertiaryText = mockk()
     private val getRealtimeText: GetRealtimeText = mockk()
+    private val realTimeChoreographer: RealTimeChoreographer = mockk()
 
     private val stop: ScheduledStop = mockk()
     private val entry: TimetableEntry = mockk()
@@ -92,7 +95,8 @@ class ServiceDetailViewModelTest: MockKTest() {
             occupancyViewModel,
             serviceViewModelProvider,
             getServiceTertiaryText,
-            getRealtimeText
+            getRealtimeText,
+            realTimeChoreographer
         )
     }
 
@@ -277,5 +281,60 @@ class ServiceDetailViewModelTest: MockKTest() {
         verify { passedItem.setStop(context, passedStop, Color.GREEN, true) }
         verify { selectedItem.setStop(context, selectedStop, Color.GREEN, false) }
         verify { upcomingItem.setStop(context, upcomingStop, Color.GREEN, false) }
+    }
+
+    private fun setupService(realTimeStatus: String, stop: ServiceStop, item: ServiceDetailItemViewModel) {
+        val response: ServiceResponse = mockk()
+        every { response.realTimeStatus() } returns realTimeStatus
+        every { response.shapes() } returns listOf(mockk {
+            every { stops } returns listOf(stop)
+            every { serviceColor.color } returns Color.GREEN
+            every { isTravelled } returns false
+        })
+        every { serviceViewModelProvider.get() } returns item
+        every {
+            serviceDetailRepository.getService(any<String>(), any<String>(), any(), any(), any(), any(), any())
+        } returns Observable.just(response)
+
+        viewModel.setup(
+            region = "AU_NT_Darwin", serviceId = "863918122_B033", serviceName = null,
+            serviceNumber = null, serviceColor = null, operator = "CDC Northern Territory",
+            startStopCode = null, endStopCode = null, embarkation = 0,
+            realTimeVehicle = null, wheelchairAccessible = null, bicycleAccessible = null
+        )
+    }
+
+    @Test
+    fun `real-time updates show whole-service predictions in the rows`() {
+        val stop = ServiceStop().apply {
+            code = "046"
+            stopSequence = "17"
+            arrivalTime = 1_796_796_780
+            setDepartureSecs(1_796_796_780)
+        }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        every {
+            realTimeChoreographer.getServiceRealTimeResults(
+                "AU_NT_Darwin", "863918122_B033", "CDC Northern Territory"
+            )
+        } returns Observable.just(listOf(StopPrediction("046", "17", 1_796_796_751, 1_796_796_769)))
+        setupService("IS_REAL_TIME", stop, item)
+
+        viewModel.realTimeUpdates().test().dispose()
+
+        verify { item.setRealTimes(context, StopRealTimes(1_796_796_751, 1_796_796_769)) }
+    }
+
+    @Test
+    fun `real-time updates skip services without real-time`() {
+        val stop = ServiceStop().apply { code = "046" }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        setupService("INCAPABLE", stop, item)
+
+        viewModel.realTimeUpdates().test().dispose()
+
+        verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
     }
 }

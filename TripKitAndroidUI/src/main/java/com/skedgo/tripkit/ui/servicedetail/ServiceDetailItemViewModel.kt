@@ -2,8 +2,14 @@ package com.skedgo.tripkit.ui.servicedetail
 
 import android.content.Context
 import android.graphics.PorterDuff
+import android.graphics.Typeface.BOLD
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.NinePatchDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
 import androidx.core.content.ContextCompat
 import androidx.databinding.ObservableField
 import androidx.databinding.ObservableInt
@@ -13,8 +19,12 @@ import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.RxViewModel
 import com.skedgo.tripkit.ui.utils.TapAction
 import com.skedgo.tripkit.ui.utils.ServiceAccessibility
+import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers
+import io.reactivex.disposables.SerialDisposable
+import io.reactivex.functions.BiFunction
 import timber.log.Timber
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 
@@ -25,7 +35,7 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
     }
 
     var stop: ServiceStop? = null
-    val scheduledTime = ObservableField<String>()
+    val scheduledTime = ObservableField<CharSequence>()
     val scheduledTimeTextColor = ObservableInt()
     var lineColor = 0
     val lineDrawable = ObservableField<NinePatchDrawable>()
@@ -37,6 +47,9 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
     val wheelchairTint = MutableLiveData<Int>()
     val wheelchairBackground = MutableLiveData<Drawable?>()
     val wheelchairAccessibleText = MutableLiveData<String?>()
+
+    // Replaced on each poll, so that a slow lookup can't overwrite a newer time
+    private val realTimeText = SerialDisposable().also { it.autoClear() }
 
     fun setDrawable(context: Context, direction: LineDirection) {
         when (direction) {
@@ -103,4 +116,43 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
             }, { Timber.e(it) }).autoClear()
     }
 
+    /**
+     * Shows the real-time time like trip segments do: bold and coloured by its delay, above the
+     * timetable time crossed out. Null keeps what is shown.
+     */
+    fun setRealTimes(context: Context, realTimes: StopRealTimes?) {
+        val stop = stop ?: return
+        val timetableTime = stop.displayTime ?: return
+        realTimes ?: return
+        val realTime = TimeUnit.SECONDS.toMillis(
+            if (stop.departureSecs() != 0L) realTimes.departure else realTimes.arrival
+        )
+        val delay = TimeUnit.MILLISECONDS.toSeconds(realTime - timetableTime)
+        val color = ContextCompat.getColor(
+            context,
+            when {
+                delay > 60 -> R.color.tripKitError
+                delay < -60 -> R.color.tripKitWarning
+                else -> R.color.tripKitSuccess
+            }
+        )
+
+        realTimeText.set(Observable.zip(
+            getStopTimeDisplayText.execute(stop, realTime),
+            getStopTimeDisplayText.execute(stop, timetableTime),
+            BiFunction<String, String, CharSequence> { printedRealTime, printedTimetable ->
+                SpannableStringBuilder().apply {
+                    append(printedRealTime, StyleSpan(BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (printedTimetable != printedRealTime) {
+                        append("\n")
+                        append(printedTimetable, StrikethroughSpan(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            })
+            .observeOn(AndroidSchedulers.mainThread())
+            .subscribe({ text ->
+                scheduledTime.set(text)
+            }, { Timber.e(it) }))
+    }
 }
