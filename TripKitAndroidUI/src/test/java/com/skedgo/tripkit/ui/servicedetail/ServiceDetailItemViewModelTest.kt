@@ -54,7 +54,7 @@ class ServiceDetailItemViewModelTest: MockKTest() {
     }
 
     @Test
-    fun `setRealTimes shows the real-time time above the timetable time`() {
+    fun `setRealTimes shows only the real-time time on a single line`() {
         every { stop.displayTime } returns 1_796_796_780_000
         every { stop.departureSecs() } returns 1_796_796_780
         every { getStopTimeDisplayText.execute(stop, 1_796_796_900_000) } returns Observable.just("10:15")
@@ -63,7 +63,7 @@ class ServiceDetailItemViewModelTest: MockKTest() {
 
         viewModel.setRealTimes(context, StopRealTimes(1_796_796_900, 1_796_796_900))
 
-        assertEquals("10:15\n10:13", viewModel.scheduledTime.get().toString())
+        assertEquals("10:15", viewModel.scheduledTime.get().toString())
     }
 
     @Test

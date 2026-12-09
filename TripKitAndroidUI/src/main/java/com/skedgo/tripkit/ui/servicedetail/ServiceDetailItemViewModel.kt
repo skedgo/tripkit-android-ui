@@ -8,7 +8,6 @@ import android.graphics.drawable.NinePatchDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import androidx.core.content.ContextCompat
 import androidx.databinding.ObservableField
@@ -19,10 +18,8 @@ import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.RxViewModel
 import com.skedgo.tripkit.ui.utils.TapAction
 import com.skedgo.tripkit.ui.utils.ServiceAccessibility
-import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.SerialDisposable
-import io.reactivex.functions.BiFunction
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -117,8 +114,8 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
     }
 
     /**
-     * Shows the real-time time like trip segments do: bold and coloured by its delay, above the
-     * timetable time crossed out. Null keeps what is shown.
+     * Shows only the real-time time, bold and coloured by its delay like trip segments, as the
+     * timetable time next to it makes the list too busy. Null keeps what is shown.
      */
     fun setRealTimes(context: Context, realTimes: StopRealTimes?) {
         val stop = stop ?: return
@@ -137,19 +134,13 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
             }
         )
 
-        realTimeText.set(Observable.zip(
-            getStopTimeDisplayText.execute(stop, realTime),
-            getStopTimeDisplayText.execute(stop, timetableTime),
-            BiFunction<String, String, CharSequence> { printedRealTime, printedTimetable ->
+        realTimeText.set(getStopTimeDisplayText.execute(stop, realTime)
+            .map<CharSequence> { printedRealTime ->
                 SpannableStringBuilder().apply {
                     append(printedRealTime, StyleSpan(BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (printedTimetable != printedRealTime) {
-                        append("\n")
-                        append(printedTimetable, StrikethroughSpan(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
                 }
-            })
+            }
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe({ text ->
                 scheduledTime.set(text)
