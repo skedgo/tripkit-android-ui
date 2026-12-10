@@ -107,6 +107,33 @@ class ServiceDetailItemViewModelTest: MockKTest() {
     }
 
     @Test
+    fun `an update with only an arrival keeps the real-time departure it shows`() {
+        every { stop.displayTime } returns 1_796_870_755_000
+        every { stop.departureSecs() } returns 1_796_870_755
+        every { getStopTimeDisplayText.execute(stop, 1_796_871_005_000) } returns Observable.just("13:30")
+        every { getStopTimeDisplayText.execute(stop, 1_796_870_755_000) } returns Observable.just("13:25")
+        viewModel.stop = stop
+        viewModel.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005))
+
+        viewModel.setRealTimes(context, StopRealTimes(1_796_871_100, null))
+
+        assertEquals("13:30", viewModel.scheduledTime.get().toString())
+    }
+
+    @Test
+    fun `an update with only an arrival keeps the timetabled departure`() {
+        every { stop.name } returns "Test Stop"
+        every { stop.displayTime } returns 1_796_870_755_000
+        every { stop.departureSecs() } returns 1_796_870_755
+        every { getStopTimeDisplayText.execute(stop) } returns Observable.just("13:25")
+        viewModel.setStop(context, stop, _lineColor = 0, travelled = false)
+
+        viewModel.setRealTimes(context, StopRealTimes(1_796_871_100, null))
+
+        assertEquals("13:25", viewModel.scheduledTime.get().toString())
+    }
+
+    @Test
     fun `setDrawable should update lineDrawable based on LineDirection`() {
         every { ContextCompat.getDrawable(context, R.drawable.service_line_start) } returns ninePatchDrawable
         every { ContextCompat.getDrawable(context, R.drawable.service_line_middle) } returns ninePatchDrawable

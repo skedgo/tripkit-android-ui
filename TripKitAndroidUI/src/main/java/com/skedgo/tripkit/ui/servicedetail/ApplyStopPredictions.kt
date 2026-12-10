@@ -3,18 +3,19 @@ package com.skedgo.tripkit.ui.servicedetail
 import com.skedgo.tripkit.common.model.stop.ServiceStop
 import com.skedgo.tripkit.ui.realtime.StopPrediction
 
-/** Real-time times of a service stop, in seconds; 0 where the stop has no such time, as in [ServiceStop]. */
-data class StopRealTimes(val arrival: Long, val departure: Long)
+/**
+ * Real-time times of a service stop, in seconds. Null where the update has no such time, so the
+ * stop keeps the one it shows.
+ */
+data class StopRealTimes(val arrival: Long?, val departure: Long?)
 
 /**
  * The real-time that `service.json` has for this stop, null where it has none, so that it keeps its
  * timetable.
  */
 fun ServiceStop.serviceRealTimes(): StopRealTimes? {
-    val arrival = realTimeArrival
-    val departure = realTimeDeparture
-    if (arrival == null && departure == null) return null
-    return StopRealTimes(arrival ?: arrivalTime, departure ?: departureSecs())
+    if (realTimeArrival == null && realTimeDeparture == null) return null
+    return StopRealTimes(realTimeArrival, realTimeDeparture)
 }
 
 /**
@@ -40,6 +41,6 @@ fun applyStopPredictions(
         } else {
             byStopCode[code]
         } ?: return@map null
-        StopRealTimes(prediction.arrival ?: stop.arrivalTime, prediction.departure ?: stop.departureSecs())
+        StopRealTimes(prediction.arrival, prediction.departure)
     }
 }

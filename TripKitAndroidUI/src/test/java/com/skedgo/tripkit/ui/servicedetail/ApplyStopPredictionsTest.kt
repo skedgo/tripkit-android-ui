@@ -71,6 +71,15 @@ class ApplyStopPredictionsTest {
     }
 
     @Test
+    fun `a prediction with only an arrival leaves the departure to the stop`() {
+        val arrivalOnly = predictions.map { if (it.stopSequence == "17") it.copy(departure = null) else it }
+
+        val realTimes = applyStopPredictions(stops, arrivalOnly)
+
+        assertEquals(StopRealTimes(1_796_796_751, null), realTimes[16])
+    }
+
+    @Test
     fun `without keys in the response stops match by stop code`() {
         val realTimes = applyStopPredictions(stops, predictions.map { it.copy(stopSequence = null) })
 
@@ -107,8 +116,8 @@ class ApplyStopPredictionsTest {
         // Central Chalmers Street, timetabled to leave at 1_796_870_755
         assertEquals(StopRealTimes(1_796_870_960, 1_796_871_005), realTimes[6])
         // The first stop only departs and the last only arrives
-        assertEquals(StopRealTimes(0, 1_796_869_740), realTimes[0])
-        assertEquals(StopRealTimes(1_796_872_042, 0), realTimes[13])
+        assertEquals(StopRealTimes(null, 1_796_869_740), realTimes[0])
+        assertEquals(StopRealTimes(1_796_872_042, null), realTimes[13])
     }
 
     @Test

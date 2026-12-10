@@ -49,6 +49,9 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
     // the timetable time printing after the real-time time that service.json came with
     private val timeText = SerialDisposable().also { it.autoClear() }
 
+    // Kept so that an update with only an arrival or only a departure keeps the other
+    private var shownRealTimes: StopRealTimes? = null
+
     fun setDrawable(context: Context, direction: LineDirection) {
         when (direction) {
             LineDirection.START -> lineDrawable.set(
@@ -95,6 +98,7 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
 
     fun setStop(context: Context, stop: ServiceStop, _lineColor: Int, travelled: Boolean) {
         this.stop = stop
+        shownRealTimes = null
         lineColor = _lineColor
         stopName.set(stop.name)
         isTravelled.postValue(travelled)
@@ -122,8 +126,12 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
         val stop = stop ?: return
         val timetableTime = stop.displayTime ?: return
         realTimes ?: return
+        val shown = StopRealTimes(
+            realTimes.arrival ?: shownRealTimes?.arrival,
+            realTimes.departure ?: shownRealTimes?.departure
+        ).also { shownRealTimes = it }
         val realTime = TimeUnit.SECONDS.toMillis(
-            if (stop.departureSecs() != 0L) realTimes.departure else realTimes.arrival
+            (if (stop.departureSecs() != 0L) shown.departure else shown.arrival) ?: return
         )
         val delay = TimeUnit.MILLISECONDS.toSeconds(realTime - timetableTime)
         val color = ContextCompat.getColor(
