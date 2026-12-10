@@ -50,6 +50,7 @@ import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.TripKitUI
 import com.skedgo.tripkit.ui.core.addTo
 import com.skedgo.tripkit.ui.core.module.HomeMapFragmentModule
+import com.skedgo.tripkit.ui.core.permissions.foregroundLocationPermission
 import com.skedgo.tripkit.ui.data.toLocation
 import com.skedgo.tripkit.ui.map.CarParkPOILocation
 import com.skedgo.tripkit.ui.map.FacilityPOILocation
@@ -1004,9 +1005,10 @@ class TripKitMapFragment : LocationEnhancedMapFragment(), OnInfoWindowClickListe
             return
         }
 
+        val permission = requireContext().foregroundLocationPermission()
         ExcuseMe.couldYouGive(this)
-            .permissionFor(android.Manifest.permission.ACCESS_FINE_LOCATION) {
-                if (it.granted.contains(android.Manifest.permission.ACCESS_FINE_LOCATION)) {
+            .permissionFor(permission) {
+                if (permission in it.granted) {
                     map?.isMyLocationEnabled = true
                     viewModel.goToMyLocation()
                 }

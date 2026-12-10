@@ -175,6 +175,7 @@ open class TripPreviewParentFragment : BaseDialog<FragmentTripPreviewParentBindi
         binding.layoutBack.setOnClickListener { onBackPressed() }
         binding.tvSecondaryAction.setOnClickListener { onSecondaryActionClick(segment) }
         binding.toolbar.applyEdgeToEdgeSafeAreaPadding(applyLeft = true, applyTop = true, applyRight = true)
+        binding.content.applyEdgeToEdgeSafeAreaPadding(applyLeft = true, applyRight = true)
         updateToolbarTitlePadding()
         val listener = ViewTreeObserver.OnGlobalLayoutListener { updateToolbarTitlePadding() }
         toolbarLayoutListener = listener
