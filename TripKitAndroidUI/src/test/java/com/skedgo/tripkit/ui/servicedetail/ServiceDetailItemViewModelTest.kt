@@ -10,6 +10,7 @@ import com.skedgo.tripkit.ui.base.MockKTest
 import io.mockk.*
 import io.reactivex.Observable
 import io.reactivex.Single
+import io.reactivex.subjects.PublishSubject
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -75,6 +76,21 @@ class ServiceDetailItemViewModelTest: MockKTest() {
         viewModel.setRealTimes(context, null)
 
         assertEquals("10:13", viewModel.scheduledTime.get())
+    }
+
+    @Test
+    fun `a timetable time printed after the real-time time doesn't replace it`() {
+        val timetableText = PublishSubject.create<String>()
+        every { getStopTimeDisplayText.execute(stop) } returns timetableText
+        every { stop.displayTime } returns 1_796_870_755_000
+        every { stop.departureSecs() } returns 1_796_870_755
+        every { getStopTimeDisplayText.execute(stop, 1_796_871_005_000) } returns Observable.just("13:30")
+        viewModel.setStop(context, stop, _lineColor = 0, travelled = false)
+
+        viewModel.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005))
+        timetableText.onNext("13:25")
+
+        assertEquals("13:30", viewModel.scheduledTime.get().toString())
     }
 
     @Test

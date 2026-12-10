@@ -92,4 +92,25 @@ class ApplyStopPredictionsTest {
         // A stop code can't tell the visits of a loop apart, so the first 046 gets the loop back's
         assertEquals(StopRealTimes(1_796_796_751, 1_796_796_769), realTimes[0])
     }
+
+    @Test
+    fun `real-time stop times in service json apply like a whole-service prediction`() {
+        // Sydney light rail L2 captured from beta, about four minutes late (RM26721)
+        val sydneyStops = Gson()
+            .fromJson(json("service-sydney-lightrail-realTimeStops"), ServiceResponse::class.java)
+            .shapes().flatMap { it.stops.orEmpty() }
+
+        val realTimes = applyStopPredictions(sydneyStops, sydneyStops.realTimePredictions())
+
+        // Central Chalmers Street, timetabled to leave at 1_796_870_755
+        assertEquals(StopRealTimes(1_796_870_960, 1_796_871_005), realTimes[6])
+        // The first stop only departs and the last only arrives
+        assertEquals(StopRealTimes(0, 1_796_869_740), realTimes[0])
+        assertEquals(StopRealTimes(1_796_872_042, 0), realTimes[13])
+    }
+
+    @Test
+    fun `stops without real-time stop times give no predictions`() {
+        assertEquals(emptyList<StopPrediction>(), stops.realTimePredictions())
+    }
 }

@@ -371,6 +371,24 @@ class ServiceDetailViewModelTest: MockKTest() {
     }
 
     @Test
+    fun `setup shows the real-time stop times of service json before the first poll`() {
+        val stop = ServiceStop().apply {
+            code = "2000448"
+            stopSequence = "7"
+            arrivalTime = 1_796_870_710
+            setDepartureSecs(1_796_870_755)
+            realTimeArrival = 1_796_870_960
+            realTimeDeparture = 1_796_871_005
+        }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        setupService("IS_REAL_TIME", stop, item)
+
+        verify { item.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
+        verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
+    }
+
+    @Test
     fun `real-time updates skip services without real-time`() {
         val stop = ServiceStop().apply { code = "046" }
         val item: ServiceDetailItemViewModel = mockk(relaxed = true)

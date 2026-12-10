@@ -45,8 +45,9 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
     val wheelchairBackground = MutableLiveData<Drawable?>()
     val wheelchairAccessibleText = MutableLiveData<String?>()
 
-    // Replaced on each poll, so that a slow lookup can't overwrite a newer time
-    private val realTimeText = SerialDisposable().also { it.autoClear() }
+    // Replaced by each time shown, so that a slow lookup can't overwrite a newer time, such as
+    // the timetable time printing after the real-time time that service.json came with
+    private val timeText = SerialDisposable().also { it.autoClear() }
 
     fun setDrawable(context: Context, direction: LineDirection) {
         when (direction) {
@@ -106,11 +107,11 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
             stopNameColor.set(ContextCompat.getColor(context, R.color.black))
         }
         scheduledTimeTextColor.set(ContextCompat.getColor(context, R.color.black1))
-        getStopTimeDisplayText.execute(stop)
+        timeText.set(getStopTimeDisplayText.execute(stop)
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe({ text ->
                 scheduledTime.set(text)
-            }, { Timber.e(it) }).autoClear()
+            }, { Timber.e(it) }))
     }
 
     /**
@@ -134,7 +135,7 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
             }
         )
 
-        realTimeText.set(getStopTimeDisplayText.execute(stop, realTime)
+        timeText.set(getStopTimeDisplayText.execute(stop, realTime)
             .map<CharSequence> { printedRealTime ->
                 SpannableStringBuilder().apply {
                     append(printedRealTime, StyleSpan(BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

@@ -28,6 +28,7 @@ import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.RxViewModel
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.realtime.RealTimeChoreographer
+import com.skedgo.tripkit.ui.realtime.StopPrediction
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
 import com.skedgo.tripkit.ui.timetables.GetServiceTitleText
@@ -223,13 +224,18 @@ class ServiceDetailViewModel @Inject constructor(
             {
                 _isLoading.postValue(false)
                 processResponse(it, travelledBoundaryStopCode)
+                // service.json has the real-time the server already holds; without it, rows read
+                // as on time until the first poll is back
+                val rows = items.get().orEmpty()
+                showPredictions(rows, rows.mapNotNull { row -> row.stop }.realTimePredictions())
                 val isRealTime = when (RealTimeStatus.from(it.realTimeStatus())) {
                     RealTimeStatus.CAPABLE, RealTimeStatus.IS_REAL_TIME -> true
                     else -> false
                 }
                 // Without rows, this also stops polling a service shown before
-                val rows = if (isRealTime) items.get().orEmpty() else emptyList()
-                realTimeService.accept(RealTimeService(region, serviceId, operator, rows))
+                realTimeService.accept(
+                    RealTimeService(region, serviceId, operator, if (isRealTime) rows else emptyList())
+                )
             }, {
                 _isLoading.postValue(false)
                 Timber.e(it)
@@ -349,8 +355,9 @@ class ServiceDetailViewModel @Inject constructor(
      */
     fun realTimeUpdates(): Observable<List<StopRealTimes?>> =
         realTimeService.switchMap { service ->
-            val rows = service.items.mapNotNull { item -> item.stop?.let { item to it } }
-            if (rows.isEmpty()) return@switchMap Observable.empty<List<StopRealTimes?>>()
+            if (service.items.none { it.stop != null }) {
+                return@switchMap Observable.empty<List<StopRealTimes?>>()
+            }
             realTimeChoreographer.getServiceRealTimeResults(
                 service.region,
                 service.serviceTripId,
@@ -366,11 +373,18 @@ class ServiceDetailViewModel @Inject constructor(
                             updateAccessibility()
                         }
                 }
-                .map { realTime -> applyStopPredictions(rows.map { it.second }, realTime.stops) }
-                .doOnNext { realTimes ->
-                    rows.zip(realTimes).forEach { (row, times) -> row.first.setRealTimes(context, times) }
-                }
+                .map { realTime -> showPredictions(service.items, realTime.stops) }
         }
+
+    private fun showPredictions(
+        items: List<ServiceDetailItemViewModel>,
+        predictions: List<StopPrediction>
+    ): List<StopRealTimes?> {
+        val rows = items.mapNotNull { item -> item.stop?.let { item to it } }
+        val realTimes = applyStopPredictions(rows.map { it.second }, predictions)
+        rows.zip(realTimes).forEach { (row, times) -> row.first.setRealTimes(context, times) }
+        return realTimes
+    }
 
     override fun onCleared() {
         super.onCleared()
