@@ -233,7 +233,8 @@ class TripResultMapViewModel @Inject internal constructor(
             getStopsByTravelTypeLazy.get()
                 .execute(segment, travelled)
                 .flatMap { stop ->
-                    val title = arrayOf(stop.arrivalDateTime, stop.departureDateTime)
+                    // Departure first, as these markers showed while the two were swapped
+                    val title = arrayOf(stop.departureDateTime, stop.arrivalDateTime)
                         .firstOrNull { it != null }
                         ?.let { printTimeLazy.get().execute(it).toObservable() }
                         ?: Observable.just("")

@@ -21,10 +21,10 @@ open class GetStopsByTravelType @Inject internal constructor() {
                             position = GeoPoint(it.lat, it.lon),
                             name = it.name,
                             platform = it.shortName,
-                            departureDateTime = it.relativeArrival?.let {
+                            departureDateTime = it.relativeDeparture?.let {
                                 segment.startDateTime.plusSeconds(it.toInt())
                             },
-                            arrivalDateTime = it.relativeDeparture?.let {
+                            arrivalDateTime = it.relativeArrival?.let {
                                 segment.startDateTime.plusSeconds(it.toInt())
                             },
                             isWheelchairAccessible = it.wheelchairAccessible,
