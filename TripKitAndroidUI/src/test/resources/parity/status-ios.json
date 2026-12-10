@@ -1,0 +1,72 @@
+[
+  {
+    "color" : "success",
+    "delay" : 0,
+    "name" : "delta0"
+  },
+  {
+    "color" : "warning",
+    "delay" : -6,
+    "name" : "delta-360"
+  },
+  {
+    "color" : "warning",
+    "delay" : -2,
+    "name" : "delta-120"
+  },
+  {
+    "color" : "warning",
+    "delay" : -2,
+    "name" : "delta-61"
+  },
+  {
+    "color" : "success",
+    "delay" : 0,
+    "name" : "delta-60"
+  },
+  {
+    "color" : "success",
+    "delay" : 0,
+    "name" : "delta59"
+  },
+  {
+    "color" : "success",
+    "delay" : 0,
+    "name" : "delta60"
+  },
+  {
+    "color" : "success",
+    "delay" : 0,
+    "name" : "delta119"
+  },
+  {
+    "color" : "warning",
+    "delay" : 2,
+    "name" : "delta120"
+  },
+  {
+    "color" : "warning",
+    "delay" : 4,
+    "name" : "delta240"
+  },
+  {
+    "color" : "warning",
+    "delay" : 6,
+    "name" : "delta360"
+  },
+  {
+    "color" : "secondary",
+    "delay" : 0,
+    "name" : "scheduled"
+  },
+  {
+    "color" : "secondary",
+    "delay" : 0,
+    "name" : "incapable"
+  },
+  {
+    "color" : "error",
+    "delay" : 0,
+    "name" : "cancelled"
+  }
+]

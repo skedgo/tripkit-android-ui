@@ -16,6 +16,17 @@ class RealTimeRepositoryImpl @Inject constructor(
     private val regionService: RegionService
 ) : RealTimeRepository {
 
+    override fun getServiceUpdates(region: String, service: IRealTimeElement): Single<com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate> =
+        regionService.getRegionByNameAsync(region).firstOrError().flatMap { regionInfo ->
+            val requests = regionInfo.getURLs().orEmpty().map { base ->
+                val url = base.toHttpUrlOrNull()!!.newBuilder().addPathSegment(LATEST_ENDPOINT).build().toString()
+                // iOS TKRealTimeFetcher.updateables(for: services) deliberately omits stop/time.
+                latestApi.requestService(url, fullServiceRequest(region, service.serviceTripId.orEmpty(), service.operator.orEmpty())).map { response -> response.services.first { it.serviceTripID == service.serviceTripId } }
+            }
+            if (requests.isEmpty()) Single.error(IllegalStateException("No region servers"))
+            else requests.reduce { previous, next -> previous.onErrorResumeNext { next } }
+        }
+
     override fun getUpdates(
         region: String,
         elements: List<IRealTimeElement>
