@@ -11,9 +11,11 @@ import androidx.databinding.ObservableInt
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.google.gson.Gson
+import com.jakewharton.rxrelay2.BehaviorRelay
 import com.jakewharton.rxrelay2.PublishRelay
 import com.skedgo.TripKit
 import com.skedgo.tripkit.ServiceResponse
+import com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus
 import com.skedgo.tripkit.common.model.realtimealert.RealtimeAlert
 import com.skedgo.tripkit.common.model.stop.ScheduledStop
 import com.skedgo.tripkit.common.model.stop.ServiceStop
@@ -25,12 +27,14 @@ import com.skedgo.tripkit.ui.BR
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.RxViewModel
 import com.skedgo.tripkit.ui.model.TimetableEntry
+import com.skedgo.tripkit.ui.realtime.RealTimeChoreographer
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
 import com.skedgo.tripkit.ui.timetables.GetServiceTitleText
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
 import com.skedgo.tripkit.ui.trip.details.viewmodel.ServiceAlertViewModel
 import com.skedgo.tripkit.ui.utils.TapAction
+import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers
 import me.tatarka.bindingcollectionadapter2.ItemBinding
 import org.joda.time.DateTimeZone
@@ -46,6 +50,7 @@ class ServiceDetailViewModel @Inject constructor(
     private val serviceViewModelProvider: Provider<ServiceDetailItemViewModel>,
     private val getServiceTertiaryText: GetServiceTertiaryText,
     private val getRealtimeText: GetRealtimeText,
+    private val realTimeChoreographer: RealTimeChoreographer,
 ) : RxViewModel() {
     private val accessibility by lazy {
         ServiceAccessibility(context).also { policy ->
@@ -102,6 +107,24 @@ class ServiceDetailViewModel @Inject constructor(
     private val _isLoading = MutableLiveData(false)
     val isLoading: LiveData<Boolean> = _isLoading
 
+    private class RealTimeService(
+        val region: String,
+        val serviceTripId: String,
+        val operator: String?,
+        val items: List<ServiceDetailItemViewModel>
+    )
+
+    private val realTimeService = BehaviorRelay.create<RealTimeService>()
+
+    /** The vehicle the header shows. */
+    private var vehicle: RealTimeVehicle? = null
+
+    private fun showVehicle(vehicle: RealTimeVehicle?) {
+        this.vehicle = vehicle
+        vehicle?.let { occupancyViewModel.setOccupancy(it, false) }
+        showOccupancyInfo.set(occupancyViewModel.hasInformation())
+    }
+
     private fun updateAccessibility() {
         val icon = accessibility.wheelchairIcon(serviceWheelchairAccessible)
         wheelchairIcon.set(icon?.let { ContextCompat.getDrawable(context, it) })
@@ -153,8 +176,7 @@ class ServiceDetailViewModel @Inject constructor(
             tertiaryText.set(operator)
         }
 
-        realTimeVehicle?.let { occupancyViewModel.setOccupancy(it, false) }
-        showOccupancyInfo.set(occupancyViewModel.hasInformation())
+        showVehicle(realTimeVehicle)
 
         serviceWheelchairAccessible = wheelchairAccessible
         serviceBicycleAccessible = bicycleAccessible
@@ -201,6 +223,18 @@ class ServiceDetailViewModel @Inject constructor(
             {
                 _isLoading.postValue(false)
                 processResponse(it, travelledBoundaryStopCode)
+                // service.json has the real-time the server already holds; without it, rows read
+                // as on time until the first poll is back
+                val rows = items.get().orEmpty()
+                rows.forEach { row -> row.stop?.let { stop -> row.setRealTimes(context, stop.serviceRealTimes()) } }
+                val isRealTime = when (RealTimeStatus.from(it.realTimeStatus())) {
+                    RealTimeStatus.CAPABLE, RealTimeStatus.IS_REAL_TIME -> true
+                    else -> false
+                }
+                // Without rows, this also stops polling a service shown before
+                realTimeService.accept(
+                    RealTimeService(region, serviceId, operator, if (isRealTime) rows else emptyList())
+                )
             }, {
                 _isLoading.postValue(false)
                 Timber.e(it)
@@ -313,6 +347,35 @@ class ServiceDetailViewModel @Inject constructor(
         list.lastOrNull()?.setDrawable(context, ServiceDetailItemViewModel.LineDirection.END)
         items.set(list)
     }
+
+    /**
+     * Polls real-time for the whole service and shows it in the rows, and its vehicle in the
+     * header when newer. Subscribe while the service is on screen.
+     */
+    fun realTimeUpdates(): Observable<List<StopRealTimes?>> =
+        realTimeService.switchMap { service ->
+            val rows = service.items.mapNotNull { item -> item.stop?.let { item to it } }
+            if (rows.isEmpty()) return@switchMap Observable.empty<List<StopRealTimes?>>()
+            realTimeChoreographer.getServiceRealTimeResults(
+                service.region,
+                service.serviceTripId,
+                service.operator
+            )
+                .observeOn(AndroidSchedulers.mainThread())
+                .doOnNext { realTime ->
+                    // The screen's vehicle can come from a more recent per-visit request
+                    realTime.vehicle
+                        ?.takeIf { it.lastUpdateTime > (vehicle?.lastUpdateTime ?: Long.MIN_VALUE) }
+                        ?.let {
+                            showVehicle(it)
+                            updateAccessibility()
+                        }
+                }
+                .map { realTime -> applyStopPredictions(rows.map { it.second }, realTime.stops) }
+                .doOnNext { realTimes ->
+                    rows.zip(realTimes).forEach { (row, times) -> row.first.setRealTimes(context, times) }
+                }
+        }
 
     override fun onCleared() {
         super.onCleared()

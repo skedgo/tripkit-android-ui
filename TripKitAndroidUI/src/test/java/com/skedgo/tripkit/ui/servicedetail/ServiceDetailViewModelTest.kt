@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import com.google.gson.Gson
 import androidx.core.content.ContextCompat
 import com.skedgo.TripKit
 import com.skedgo.tripkit.ServiceResponse
@@ -19,6 +20,9 @@ import com.skedgo.tripkit.servicedetail.ServiceDetailRepository
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.base.MockKTest
 import com.skedgo.tripkit.ui.model.TimetableEntry
+import com.skedgo.tripkit.ui.realtime.RealTimeChoreographer
+import com.skedgo.tripkit.ui.realtime.ServiceRealTime
+import com.skedgo.tripkit.ui.realtime.StopPrediction
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
@@ -54,6 +58,7 @@ class ServiceDetailViewModelTest: MockKTest() {
     private val serviceViewModelProvider: Provider<ServiceDetailItemViewModel> = mockk()
     private val getServiceTertiaryText: GetServiceTertiaryText = mockk()
     private val getRealtimeText: GetRealtimeText = mockk()
+    private val realTimeChoreographer: RealTimeChoreographer = mockk()
 
     private val stop: ScheduledStop = mockk()
     private val entry: TimetableEntry = mockk()
@@ -92,7 +97,8 @@ class ServiceDetailViewModelTest: MockKTest() {
             occupancyViewModel,
             serviceViewModelProvider,
             getServiceTertiaryText,
-            getRealtimeText
+            getRealtimeText,
+            realTimeChoreographer
         )
     }
 
@@ -277,5 +283,145 @@ class ServiceDetailViewModelTest: MockKTest() {
         verify { passedItem.setStop(context, passedStop, Color.GREEN, true) }
         verify { selectedItem.setStop(context, selectedStop, Color.GREEN, false) }
         verify { upcomingItem.setStop(context, upcomingStop, Color.GREEN, false) }
+    }
+
+    private fun setupService(
+        realTimeStatus: String,
+        stop: ServiceStop,
+        item: ServiceDetailItemViewModel,
+        vehicle: RealTimeVehicle? = null
+    ) = setupService(realTimeStatus, listOf(stop), listOf(item), vehicle)
+
+    private fun setupService(
+        realTimeStatus: String,
+        serviceStops: List<ServiceStop>,
+        items: List<ServiceDetailItemViewModel>,
+        vehicle: RealTimeVehicle? = null
+    ) {
+        val response: ServiceResponse = mockk()
+        every { response.realTimeStatus() } returns realTimeStatus
+        every { response.shapes() } returns listOf(mockk {
+            every { stops } returns serviceStops
+            every { serviceColor.color } returns Color.GREEN
+            every { isTravelled } returns false
+        })
+        every { serviceViewModelProvider.get() } returnsMany items
+        every {
+            serviceDetailRepository.getService(any<String>(), any<String>(), any(), any(), any(), any(), any())
+        } returns Observable.just(response)
+
+        viewModel.setup(
+            region = "AU_NT_Darwin", serviceId = "863918122_B033", serviceName = null,
+            serviceNumber = null, serviceColor = null, operator = "CDC Northern Territory",
+            startStopCode = null, endStopCode = null, embarkation = 0,
+            realTimeVehicle = vehicle, wheelchairAccessible = null, bicycleAccessible = null
+        )
+    }
+
+    private fun vehicle(lastUpdate: Long): RealTimeVehicle = mockk(relaxed = true) {
+        every { lastUpdateTime } returns lastUpdate
+    }
+
+    private fun pollVehicle(current: RealTimeVehicle, polled: RealTimeVehicle) {
+        val stop = ServiceStop().apply { code = "046" }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        every {
+            realTimeChoreographer.getServiceRealTimeResults(any(), any(), any())
+        } returns Observable.just(ServiceRealTime(polled, emptyList()))
+        setupService("IS_REAL_TIME", stop, item, current)
+
+        viewModel.realTimeUpdates().test().dispose()
+    }
+
+    @Test
+    fun `real-time updates show the whole-service vehicle when it is newer`() {
+        val current = vehicle(lastUpdate = 1_796_796_600)
+        val polled = vehicle(lastUpdate = 1_796_796_650)
+
+        pollVehicle(current, polled)
+
+        verify { occupancyViewModel.setOccupancy(polled, false) }
+    }
+
+    @Test
+    fun `real-time updates keep the vehicle the screen has when it is newer`() {
+        val current = vehicle(lastUpdate = 1_796_796_700)
+        val polled = vehicle(lastUpdate = 1_796_796_650)
+
+        pollVehicle(current, polled)
+
+        verify(exactly = 0) { occupancyViewModel.setOccupancy(polled, any()) }
+    }
+
+    @Test
+    fun `real-time updates show whole-service predictions in the rows`() {
+        val stop = ServiceStop().apply {
+            code = "046"
+            stopSequence = "17"
+            arrivalTime = 1_796_796_780
+            setDepartureSecs(1_796_796_780)
+        }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        every {
+            realTimeChoreographer.getServiceRealTimeResults(
+                "AU_NT_Darwin", "863918122_B033", "CDC Northern Territory"
+            )
+        } returns Observable.just(
+            ServiceRealTime(null, listOf(StopPrediction("046", "17", 1_796_796_751, 1_796_796_769)))
+        )
+        setupService("IS_REAL_TIME", stop, item)
+
+        viewModel.realTimeUpdates().test().dispose()
+
+        verify { item.setRealTimes(context, StopRealTimes(1_796_796_751, 1_796_796_769)) }
+    }
+
+    @Test
+    fun `setup shows the real-time stop times of service json before the first poll`() {
+        val stop = ServiceStop().apply {
+            code = "2000448"
+            stopSequence = "7"
+            arrivalTime = 1_796_870_710
+            setDepartureSecs(1_796_870_755)
+            realTimeArrival = 1_796_870_960
+            realTimeDeparture = 1_796_871_005
+        }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        setupService("IS_REAL_TIME", stop, item)
+
+        verify { item.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
+        verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a stop without real-time in service json keeps its timetable`() {
+        // Sydney light rail L2 captured from beta, about four minutes late, without the real-time
+        // of its last stop, Circular Quay. The server projects delays, so it isn't shifted here.
+        val stops = javaClass.getResourceAsStream("/service-sydney-lightrail-realTimeStops.json")!!
+            .bufferedReader().use { Gson().fromJson(it.readText(), ServiceResponse::class.java) }
+            .shapes().flatMap { it.stops.orEmpty() }
+        stops.last().realTimeArrival = null
+        val items = stops.map { stop ->
+            mockk<ServiceDetailItemViewModel>(relaxed = true).also { every { it.stop } returns stop }
+        }
+        setupService("IS_REAL_TIME", stops, items)
+
+        verify { items[6].setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
+        verify(exactly = 0) { items.last().setRealTimes(any(), isNull(inverse = true)) }
+    }
+
+    @Test
+    fun `real-time updates skip services without real-time`() {
+        val stop = ServiceStop().apply { code = "046" }
+        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
+        every { item.stop } returns stop
+        setupService("INCAPABLE", stop, item)
+
+        viewModel.realTimeUpdates().test().dispose()
+
+        verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
     }
 }

@@ -39,6 +39,15 @@ open class RealTimeChoreographer @Inject constructor(
             .onErrorResumeNext(Observable.empty<List<RealTimeVehicle>>())
             .repeatWhen { observable -> observable.delay(UPDATE_INTERVAL, TimeUnit.MILLISECONDS) }
 
+    /** Polls the vehicle and predictions for every stop of a service, at the timetable's cadence. */
+    open fun getServiceRealTimeResults(
+        region: String, serviceTripId: String, operator: String?
+    ): Observable<ServiceRealTime> =
+        realTimeRepository.getServiceUpdates(region, serviceTripId, operator)
+            .toObservable()
+            .onErrorResumeNext(Observable.empty<ServiceRealTime>())
+            .repeatWhen { observable -> observable.delay(UPDATE_INTERVAL, TimeUnit.MILLISECONDS) }
+
     private fun cleanSegments(elements: List<IRealTimeElement?>?): List<IRealTimeElement> {
         return elements.orEmpty()
             .filter { it != null }
