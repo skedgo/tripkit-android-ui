@@ -2,14 +2,13 @@ package com.skedgo.tripkit.ui.servicedetail
 
 import com.skedgo.tripkit.common.model.stop.ServiceStop
 import com.skedgo.tripkit.ui.realtime.StopPrediction
-import kotlin.math.abs
 
 /** Real-time times of a service stop, in seconds; 0 where the stop has no such time, as in [ServiceStop]. */
 data class StopRealTimes(val arrival: Long, val departure: Long)
 
 /**
- * The real-time that `service.json` has for this stop, null where it has none. The server projects
- * delays, so a stop without real-time keeps its timetable rather than taking on another stop's delay.
+ * The real-time that `service.json` has for this stop, null where it has none, so that it keeps its
+ * timetable.
  */
 fun ServiceStop.serviceRealTimes(): StopRealTimes? {
     val arrival = realTimeArrival
@@ -19,10 +18,10 @@ fun ServiceStop.serviceRealTimes(): StopRealTimes? {
 }
 
 /**
- * Applies a whole-service `latest.json` to the [stops] of a service, mirroring TripKit iOS.
+ * Applies a whole-service `latest.json` to the [stops] of a service.
  *
- * Returns an entry per stop, null where it keeps its timetable: the stops before the first
- * prediction. A stop without a prediction after one is shifted by the latest delay.
+ * Returns an entry per stop, null where the response has no prediction for it, so that it keeps
+ * what it shows. The server projects delays, so a stop isn't shifted by another stop's delay.
  */
 fun applyStopPredictions(
     stops: List<ServiceStop>,
@@ -33,8 +32,6 @@ fun applyStopPredictions(
     val bySequence = predictions.filter { it.stopSequence != null }.associateBy { it.stopSequence }
     val byStopCode = predictions.associateBy { it.stopCode }
 
-    var hasPrediction = false
-    var delay = 0L
     return stops.map { stop ->
         val code = stop.code ?: return@map null
         val sequence = stop.stopSequence
@@ -42,26 +39,7 @@ fun applyStopPredictions(
             bySequence[sequence]
         } else {
             byStopCode[code]
-        }
-
-        var arrival = stop.arrivalTime
-        var departure = stop.departureSecs()
-        prediction?.arrival?.let {
-            if (arrival != 0L) delay = it - arrival
-            arrival = it
-        }
-        prediction?.departure?.let {
-            if (departure != 0L) delay = it - departure
-            departure = it
-        }
-        if (prediction?.arrival == null && arrival != 0L && abs(delay) > 1) {
-            arrival += delay
-        }
-        if (prediction?.departure == null && departure != 0L && abs(delay) > 1) {
-            departure += delay
-        }
-
-        hasPrediction = hasPrediction || prediction != null
-        if (hasPrediction) StopRealTimes(arrival, departure) else null
+        } ?: return@map null
+        StopRealTimes(prediction.arrival ?: stop.arrivalTime, prediction.departure ?: stop.departureSecs())
     }
 }

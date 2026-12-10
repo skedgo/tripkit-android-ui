@@ -59,13 +59,15 @@ class ApplyStopPredictionsTest {
     }
 
     @Test
-    fun `stop without a prediction after one is shifted by the delay`() {
+    fun `stop without a prediction keeps its time`() {
         val withoutLoopBack047 = predictions.filterNot { it.stopSequence == "18" }
 
         val realTimes = applyStopPredictions(stops, withoutLoopBack047)
 
-        // The loop back 046 departs 11 s early, so its timetabled 047 at 1_796_796_781 does too
-        assertEquals(StopRealTimes(1_796_796_770, 1_796_796_770), realTimes[17])
+        // The loop back 046 departs 11 s early, but the backend projects delays, not the app
+        assertEquals(StopRealTimes(1_796_796_751, 1_796_796_769), realTimes[16])
+        assertNull(realTimes[17])
+        assertEquals(StopRealTimes(1_796_796_857, 1_796_796_887), realTimes[18])
     }
 
     @Test
