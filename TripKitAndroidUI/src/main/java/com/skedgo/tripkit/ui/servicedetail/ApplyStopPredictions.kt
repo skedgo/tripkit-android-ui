@@ -8,13 +8,14 @@ import kotlin.math.abs
 data class StopRealTimes(val arrival: Long, val departure: Long)
 
 /**
- * The real-time that `service.json` has for these stops, as predictions like a whole-service
- * `latest.json`'s, so that a later poll simply replaces them.
+ * The real-time that `service.json` has for this stop, null where it has none. The server projects
+ * delays, so a stop without real-time keeps its timetable rather than taking on another stop's delay.
  */
-fun List<ServiceStop>.realTimePredictions(): List<StopPrediction> = mapNotNull { stop ->
-    val code = stop.code ?: return@mapNotNull null
-    if (stop.realTimeArrival == null && stop.realTimeDeparture == null) return@mapNotNull null
-    StopPrediction(code, stop.stopSequence, stop.realTimeArrival, stop.realTimeDeparture)
+fun ServiceStop.serviceRealTimes(): StopRealTimes? {
+    val arrival = realTimeArrival
+    val departure = realTimeDeparture
+    if (arrival == null && departure == null) return null
+    return StopRealTimes(arrival ?: arrivalTime, departure ?: departureSecs())
 }
 
 /**

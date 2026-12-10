@@ -94,13 +94,13 @@ class ApplyStopPredictionsTest {
     }
 
     @Test
-    fun `real-time stop times in service json apply like a whole-service prediction`() {
+    fun `real-time stop times in service json are each stop's own`() {
         // Sydney light rail L2 captured from beta, about four minutes late (RM26721)
         val sydneyStops = Gson()
             .fromJson(json("service-sydney-lightrail-realTimeStops"), ServiceResponse::class.java)
             .shapes().flatMap { it.stops.orEmpty() }
 
-        val realTimes = applyStopPredictions(sydneyStops, sydneyStops.realTimePredictions())
+        val realTimes = sydneyStops.map { it.serviceRealTimes() }
 
         // Central Chalmers Street, timetabled to leave at 1_796_870_755
         assertEquals(StopRealTimes(1_796_870_960, 1_796_871_005), realTimes[6])
@@ -110,7 +110,7 @@ class ApplyStopPredictionsTest {
     }
 
     @Test
-    fun `stops without real-time stop times give no predictions`() {
-        assertEquals(emptyList<StopPrediction>(), stops.realTimePredictions())
+    fun `stops without real-time stop times keep their timetable`() {
+        stops.forEach { assertNull(it.code, it.serviceRealTimes()) }
     }
 }

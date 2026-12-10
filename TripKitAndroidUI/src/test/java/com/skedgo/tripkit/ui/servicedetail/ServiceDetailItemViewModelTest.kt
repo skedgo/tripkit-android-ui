@@ -94,6 +94,19 @@ class ServiceDetailItemViewModelTest: MockKTest() {
     }
 
     @Test
+    fun `a poll without a time for the stop keeps the real-time time it shows`() {
+        every { stop.displayTime } returns 1_796_870_755_000
+        every { stop.departureSecs() } returns 1_796_870_755
+        every { getStopTimeDisplayText.execute(stop, 1_796_871_005_000) } returns Observable.just("13:30")
+        viewModel.stop = stop
+        viewModel.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005))
+
+        viewModel.setRealTimes(context, null)
+
+        assertEquals("13:30", viewModel.scheduledTime.get().toString())
+    }
+
+    @Test
     fun `setDrawable should update lineDrawable based on LineDirection`() {
         every { ContextCompat.getDrawable(context, R.drawable.service_line_start) } returns ninePatchDrawable
         every { ContextCompat.getDrawable(context, R.drawable.service_line_middle) } returns ninePatchDrawable

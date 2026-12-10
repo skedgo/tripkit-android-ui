@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import com.google.gson.Gson
 import androidx.core.content.ContextCompat
 import com.skedgo.TripKit
 import com.skedgo.tripkit.ServiceResponse
@@ -289,15 +290,22 @@ class ServiceDetailViewModelTest: MockKTest() {
         stop: ServiceStop,
         item: ServiceDetailItemViewModel,
         vehicle: RealTimeVehicle? = null
+    ) = setupService(realTimeStatus, listOf(stop), listOf(item), vehicle)
+
+    private fun setupService(
+        realTimeStatus: String,
+        serviceStops: List<ServiceStop>,
+        items: List<ServiceDetailItemViewModel>,
+        vehicle: RealTimeVehicle? = null
     ) {
         val response: ServiceResponse = mockk()
         every { response.realTimeStatus() } returns realTimeStatus
         every { response.shapes() } returns listOf(mockk {
-            every { stops } returns listOf(stop)
+            every { stops } returns serviceStops
             every { serviceColor.color } returns Color.GREEN
             every { isTravelled } returns false
         })
-        every { serviceViewModelProvider.get() } returns item
+        every { serviceViewModelProvider.get() } returnsMany items
         every {
             serviceDetailRepository.getService(any<String>(), any<String>(), any(), any(), any(), any(), any())
         } returns Observable.just(response)
@@ -386,6 +394,23 @@ class ServiceDetailViewModelTest: MockKTest() {
 
         verify { item.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
         verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a stop without real-time in service json keeps its timetable`() {
+        // Sydney light rail L2 captured from beta, about four minutes late, without the real-time
+        // of its last stop, Circular Quay. The server projects delays, so it isn't shifted here.
+        val stops = javaClass.getResourceAsStream("/service-sydney-lightrail-realTimeStops.json")!!
+            .bufferedReader().use { Gson().fromJson(it.readText(), ServiceResponse::class.java) }
+            .shapes().flatMap { it.stops.orEmpty() }
+        stops.last().realTimeArrival = null
+        val items = stops.map { stop ->
+            mockk<ServiceDetailItemViewModel>(relaxed = true).also { every { it.stop } returns stop }
+        }
+        setupService("IS_REAL_TIME", stops, items)
+
+        verify { items[6].setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
+        verify(exactly = 0) { items.last().setRealTimes(any(), isNull(inverse = true)) }
     }
 
     @Test
