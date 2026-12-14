@@ -904,6 +904,7 @@ We aggregate the anonymised data and provide it to researchers, regulators, and 
         <item quantity="one">+%d day</item>
         <item quantity="other">+%d days</item>
     </plurals>
+    <string name="trip_wheelchair_access_unconfirmed">The latest update does not confirm wheelchair access for this trip.</string>
     <string name="wheelchair_accessibility_unknown">Wheelchair accessibility unknown</string>
     <string name="confirm_route">Confirm route</string>
     <string name="swap_locations">Swap locations</string>

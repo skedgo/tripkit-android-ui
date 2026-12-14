@@ -265,6 +265,14 @@ class TripSegmentListFragment : BaseTripKitFragment(), View.OnClickListener {
         ensureActionButtonHandlerFactory()
     }
 
+    private var wheelchairMessage: com.google.android.material.snackbar.Snackbar? = null
+
+    override fun onPause() {
+        wheelchairMessage?.dismiss()
+        wheelchairMessage = null
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
 
@@ -275,6 +283,19 @@ class TripSegmentListFragment : BaseTripKitFragment(), View.OnClickListener {
         // Ensure action button handler factory is available
         ensureActionButtonHandlerFactory()
         
+        viewModel.tripGroupObservable
+            .map { it.displayTrip?.wheelchairAccessUnconfirmed == true }
+            .distinctUntilChanged()
+            .subscribeWithErrorHandling { unconfirmed ->
+                wheelchairMessage?.dismiss()
+                wheelchairMessage = if (unconfirmed) {
+                    com.google.android.material.snackbar.Snackbar.make(
+                        binding.root, R.string.trip_wheelchair_access_unconfirmed,
+                        com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE
+                    ).also { it.show() }
+                } else null
+            }.addTo(autoDisposable)
+
         viewModel.ticketInfoClicked.subscribeWithErrorHandling { url ->
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 data = Uri.parse(url)

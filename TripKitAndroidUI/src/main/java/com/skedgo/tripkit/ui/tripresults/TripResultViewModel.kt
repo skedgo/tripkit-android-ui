@@ -228,7 +228,11 @@ class TripResultViewModel @Inject constructor(
             moreButtonVisible.value = true
         }
 
-        trip.availabilityInfo?.let { _availabilityInfo.postValue(it) }
+        val availabilityMessage = trip.availabilityInfo.orEmpty()
+        _availabilityInfo.postValue(if (trip.wheelchairAccessUnconfirmed) {
+            listOf(resources.getString(R.string.trip_wheelchair_access_unconfirmed), availabilityMessage)
+                .filter { it.isNotBlank() }.joinToString("\n")
+        } else availabilityMessage)
         _isActionEnabled.postValue(trip.getAvailability() == Availability.Available)
     }
 

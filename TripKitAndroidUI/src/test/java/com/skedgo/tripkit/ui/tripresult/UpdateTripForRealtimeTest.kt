@@ -1,6 +1,7 @@
 package com.skedgo.tripkit.ui.tripresult
 
 import com.skedgo.tripkit.TripUpdater
+import com.skedgo.tripkit.WheelchairTripRevalidator
 import com.skedgo.tripkit.common.model.TransportMode
 import com.skedgo.tripkit.common.model.location.Location
 import com.skedgo.tripkit.logging.ErrorLogger
@@ -27,7 +28,8 @@ import org.junit.Test
 class UpdateTripForRealtimeTest {
     private val scheduler = TestScheduler()
     private val repository = mockk<TripGroupRepository>()
-    private val updater = mockk<TripUpdater>()
+    private val updater = mockk<TripUpdater>(moreInterfaces = arrayOf(WheelchairTripRevalidator::class))
+    private val revalidator = updater as WheelchairTripRevalidator
     private lateinit var subject: UpdateTripForRealtime
 
     @Before fun setup() {
@@ -93,6 +95,8 @@ class UpdateTripForRealtimeTest {
         assertThat(access.modeInfo?.localIconName).isEqualTo("walk")
         assertThat(access.wheelchairAccessible).isFalse()
         assertThat(access.notes).isEqualTo("Walk")
+        assertThat(committed.captured.wheelchairAccessUnconfirmed).isTrue()
+        verify(exactly = 0) { revalidator.revalidateWheelchairRoute(any(), any()) }
     }
 
     @Test
@@ -105,6 +109,44 @@ class UpdateTripForRealtimeTest {
         startRefresh(original, refreshed)
 
         assertThat(committed.captured.segmentList.first().transportModeId).isEqualTo(TransportMode.ID_WALK)
+    }
+
+    @Test
+    fun `captured Canberra Walking update is replaced by a separately validated wheelchair route`() {
+        val original = itinerary(TransportMode.ID_WHEEL_CHAIR, "Original wheelchair access")
+        original.wheelchairRoutingUrl = "https://example.test/v1/routing.json?modes=pt_pub&wheelchair=1&ws=1"
+        val walking = itinerary(TransportMode.ID_WALK, "Walk")
+        walking.segmentList[1].startTimeInSecs = 1796929380
+        walking.segmentList[1].endTimeInSecs = 1796929860
+        val validated = itinerary(TransportMode.ID_WHEEL_CHAIR, "Validated wheelchair access")
+        validated.segmentList[1].startTimeInSecs = walking.segmentList[1].startTimeInSecs
+        validated.segmentList[1].endTimeInSecs = walking.segmentList[1].endTimeInSecs
+        val committed = slot<Trip>()
+        every { revalidator.revalidateWheelchairRoute(original, walking) } returns Observable.just(validated)
+        every { repository.updateTrip("group", original.uuid, capture(committed)) } returns Completable.complete()
+
+        startRefresh(original, walking)
+
+        assertThat(committed.captured).isSameAs(validated)
+        assertThat(committed.captured.wheelchairRoutingUrl).isEqualTo(original.wheelchairRoutingUrl)
+        assertThat(committed.captured.wheelchairAccessUnconfirmed).isFalse()
+        assertThat(committed.captured.segmentList[1].startTimeInSecs).isEqualTo(1796929380L)
+    }
+
+    @Test
+    fun `unverified Walking update is persisted with an accessibility warning and original requirements`() {
+        val original = itinerary(TransportMode.ID_WHEEL_CHAIR, "Roll")
+        original.wheelchairRoutingUrl = "https://example.test/v1/routing.json?wheelchair=1"
+        val walking = itinerary(TransportMode.ID_WALK, "Walk")
+        val committed = slot<Trip>()
+        every { revalidator.revalidateWheelchairRoute(original, walking) } returns Observable.empty()
+        every { repository.updateTrip("group", original.uuid, capture(committed)) } returns Completable.complete()
+
+        startRefresh(original, walking)
+
+        assertThat(committed.captured).isSameAs(walking)
+        assertThat(committed.captured.wheelchairAccessUnconfirmed).isTrue()
+        assertThat(committed.captured.wheelchairRoutingUrl).isEqualTo(original.wheelchairRoutingUrl)
     }
 
     private fun startRefresh(original: Trip, refreshed: Trip) {
