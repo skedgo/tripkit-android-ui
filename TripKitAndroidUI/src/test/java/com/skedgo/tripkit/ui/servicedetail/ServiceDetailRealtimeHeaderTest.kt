@@ -235,10 +235,15 @@ class ServiceDetailRealtimeHeaderTest : MockKTest() {
         regions.onNext(region)
         assertEquals("4 mins late • 10:49", viewModel.secondaryText.get())
     }
-    @Test fun `selected platform remains in header with full service request`() {
+    @Test fun `selected platform stays in title after a live prediction`() {
         val selected = entry().apply { startPlatform = "Platform 3" }
         open(selected)
-        assertTrue(viewModel.tertiaryText.get().orEmpty().contains("Platform 3"))
+        assertEquals("Platform 3 ⋅ Manly via North Head", viewModel.stationName.get())
+
+        emit(selected, vehicle(4))
+
+        assertEquals("4 mins late • 10:49", viewModel.secondaryText.get())
+        assertEquals("Platform 3 ⋅ Manly via North Head", viewModel.stationName.get())
     }
 
 }
