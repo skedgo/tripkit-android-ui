@@ -85,4 +85,55 @@ class FetchAndLoadTimetableTest {
         testObserver.assertComplete()
         assertEquals(true, expectedTimetableEntries.isNotEmpty())
     }
+    @Test
+    fun `parent alias cannot replace the selected departure platform during deduplication`() {
+        val alias = TimetableEntry().apply { serviceTripId = "trip"; stopCode = "StopA" }
+        val platform = TimetableEntry().apply { serviceTripId = "trip"; stopCode = "platform" }
+        every { context.contentResolver.query(any(), any(), any(), any(), any()) } returns mockk {
+            every { count } returns 2
+            every { moveToPosition(any()) } returns true
+            every { close() } just Runs
+        }
+        every { converter.apply(any()) } returnsMany listOf(alias, platform)
+        val result = fetchAndLoadTimetable.execute(embarkationStopCodes, disembarkationStopCodes, region, startTimeInSecs)
+            .blockingGet().first
+        assertEquals(1, result.size)
+        assertEquals("platform", result.single().stopCode)
+    }
+
+    @Test
+    fun `Now keeps the API estimate on the matching concrete cached departure`() {
+        val apiRow = TimetableEntry().apply {
+            serviceTripId = "trip"
+            stopCode = "StopA"
+            startStop = ScheduledStop().apply { code = "platform" }
+            startTimeInSecs = this@FetchAndLoadTimetableTest.startTimeInSecs - 300
+            realTimeDeparture = (startTimeInSecs + 600).toInt()
+        }
+        val cachedRow = TimetableEntry().apply {
+            serviceTripId = "trip"
+            stopCode = "platform"
+            startTimeInSecs = apiRow.startTimeInSecs
+        }
+        every { fetchTimetable.execute(any(), any(), any(), any()) } returns
+            Single.just(listOf(apiRow) to expectedParentStop)
+        every { converter.apply(any()) } returns cachedRow
+
+        val (rows, _) = fetchAndLoadTimetable.executeWithPredictions(
+            embarkationStopCodes, null, region, startTimeInSecs
+        ).blockingGet()
+
+        assertEquals("platform", rows.single().stopCode)
+        assertEquals(apiRow.realTimeDeparture.toLong(), realTimeDeparture(rows.single()))
+        verify {
+            context.contentResolver.query(
+                TimetableProvider.SCHEDULED_SERVICES_URI,
+                null,
+                any(),
+                match { it.first() == (apiRow.startTimeInSecs - 1).toString() },
+                any()
+            )
+        }
+    }
+
 }

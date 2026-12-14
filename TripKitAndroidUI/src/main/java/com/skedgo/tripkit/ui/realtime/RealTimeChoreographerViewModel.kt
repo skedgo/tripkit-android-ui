@@ -15,6 +15,10 @@ class RealTimeChoreographerViewModel @Inject constructor(
 
     private val realTimeVehiclesPublisher = PublishRelay.create<List<RealTimeVehicle>>()
 
+    /** Full-service stream shared by the native detail and its map. */
+    fun getServiceUpdates(region: Region, service: IRealTimeElement): Observable<ServiceRealtimeUpdate> =
+        realTimeChoreographer.getServiceResults(region, service)
+
     fun getRealTimeVehicles(
         region: Region,
         services: List<IRealTimeElement>

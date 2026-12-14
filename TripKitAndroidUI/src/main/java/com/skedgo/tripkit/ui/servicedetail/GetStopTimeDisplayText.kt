@@ -16,18 +16,18 @@ open class GetStopTimeDisplayText @Inject constructor(
 ) {
 
     open fun execute(stop: ServiceStop): Observable<String> {
-        return Observable
-            .fromCallable { stop.displayTime }
-            .let {
-                Observable.combineLatest(it,
-                    regionService.getRegionByLocationAsync(stop),
-                    BiFunction
-                    { time: Long, region: Region -> time to region })
-            }
-            .flatMap { (time, region) ->
-                printTime.execute(DateTime(time, DateTimeZone.forID(region.timezone)))
-                    .toObservable()
-            }
-
+        return regionService.getRegionByLocationAsync(stop).flatMap { region ->
+            val zone = DateTimeZone.forID(region.timezone)
+            fun format(seconds: Long): Observable<String> = if (seconds <= 0) Observable.just("")
+                else printTime.execute(DateTime(seconds * 1000, zone)).toObservable()
+            Observable.combineLatest(format(stop.arrivalTime), format(stop.departureSecs()),
+                BiFunction { arrival: String, departure: String ->
+                    when {
+                        arrival.isEmpty() || arrival == departure -> departure
+                        departure.isEmpty() -> arrival
+                        else -> "$arrival\n$departure"
+                    }
+                })
+        }
     }
 }
