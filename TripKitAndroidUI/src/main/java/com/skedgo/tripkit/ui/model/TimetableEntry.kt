@@ -277,9 +277,8 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
                     `in`.readValue(Boolean::class.java.classLoader) as Boolean?
                 service.bicycleAccessible =
                     `in`.readValue(Boolean::class.java.classLoader) as Boolean?
-                service.startStopShortName = `in`.readString()
+                service.startStopShortName = `in`.readValue(String::class.java.classLoader) as String?
                 service.alertHashCodes = `in`.readArrayList(Long::class.java.classLoader) as ArrayList<Long>?
-                service.serviceColor = `in`.readParcelable(ServiceColor::class.java.classLoader)
                 service.startPlatform = `in`.readString()
                 service.isCancelled = if (VERSION.SDK_INT >= VERSION_CODES.Q) {
                     `in`.readBoolean()
