@@ -59,6 +59,7 @@ internal class ServiceViewModelImpl @Inject constructor(
     override val alpha = MutableLiveData(1f)
 
     override val serviceColor: MutableLiveData<Int> = MutableLiveData()
+    override val serviceTextColor = MutableLiveData(Color.WHITE)
     override val isCurrentTrip = MutableLiveData(false)
 
     override val countDownTimeTextBack: MutableLiveData<Drawable> = MutableLiveData()

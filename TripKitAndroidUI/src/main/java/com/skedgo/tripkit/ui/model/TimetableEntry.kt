@@ -95,6 +95,9 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
     @SerializedName("serviceColor")
     var serviceColor: ServiceColor? = null
 
+    @SerializedName("serviceTextColor")
+    var serviceTextColor: ServiceColor? = null
+
     @SerializedName("frequency")
     var frequency = 0
 

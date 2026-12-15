@@ -184,6 +184,7 @@ class TimetableDepartedRealtimeFilterTest : MockKTest() {
         override val alpha = MutableLiveData<Float>()
         override val countDownTimeTextBack = MutableLiveData<Drawable>()
         override val serviceColor = MutableLiveData<Int>()
+        override val serviceTextColor = MutableLiveData<Int>()
         override val showOccupancyInfo = MutableLiveData<Boolean>()
         override val showBicycleAccessible = MutableLiveData<Boolean>()
         override val isCurrentTrip = MutableLiveData<Boolean>()

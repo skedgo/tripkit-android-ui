@@ -1,6 +1,7 @@
 package com.skedgo.tripkit.ui.timetables
 
 import android.content.Context
+import android.graphics.Color
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.test.core.app.ApplicationProvider
 import com.skedgo.TripKit
@@ -8,6 +9,7 @@ import com.skedgo.tripkit.DefaultTripPreferences
 import com.skedgo.tripkit.common.model.TransportMode
 import com.skedgo.tripkit.ui.tripresults.PrefsBasedTransportViewFilter
 import com.skedgo.tripkit.routing.RealTimeVehicle
+import com.skedgo.tripkit.routing.ServiceColor
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
 import com.google.gson.Gson
 import com.skedgo.tripkit.ui.R
@@ -113,5 +115,26 @@ class ServiceViewModelImplTest : MockKTest() {
         bind(false, false)
         Assert.assertNotNull(viewModel.wheelchairIcon.value)
         Assert.assertEquals(false, viewModel.showBicycleAccessible.value)
+    }
+
+    private fun bindBadge(color: ServiceColor?, textColor: ServiceColor?) {
+        viewModel.setService("", TimetableEntry().apply {
+            frequency = 600
+            serviceColor = color
+            serviceTextColor = textColor
+        }, DateTimeZone.UTC)
+    }
+
+    @Test fun `badge uses the backend's text colour on the service colour`() {
+        bindBadge(ServiceColor(255, 255, 255), ServiceColor(0, 0, 0))
+        Assert.assertEquals(Color.WHITE, viewModel.serviceColor.value)
+        Assert.assertEquals(Color.BLACK, viewModel.serviceTextColor.value)
+    }
+
+    @Test fun `recycled rows without a text colour get white numbers again`() {
+        bindBadge(ServiceColor(255, 234, 0), ServiceColor(0, 0, 0))
+        bindBadge(ServiceColor(255, 255, 255), null)
+        Assert.assertEquals(Color.BLACK, viewModel.serviceColor.value)
+        Assert.assertEquals(Color.WHITE, viewModel.serviceTextColor.value)
     }
 }
