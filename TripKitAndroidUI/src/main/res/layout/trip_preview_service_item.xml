@@ -69,7 +69,7 @@
                     android:paddingLeft="@dimen/spacing_extra_small"
                     android:paddingRight="@dimen/spacing_extra_small"
                     android:text="@{viewModel.serviceNumber}"
-                    android:textColor="@android:color/white"
+                    android:textColor="@{viewModel.serviceTextColor}"
                     tools:text="U1" />
             </androidx.cardview.widget.CardView>
 

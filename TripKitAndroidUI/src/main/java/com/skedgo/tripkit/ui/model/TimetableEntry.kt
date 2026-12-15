@@ -221,6 +221,7 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
         } else {
             out.writeInt(if (isCancelled) 1 else 0)
         }
+        out.writeParcelable(serviceTextColor, 0)
     }
 
     /**
@@ -285,6 +286,7 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
                 } else {
                     `in`.readInt() == 1
                 }
+                service.serviceTextColor = `in`.readParcelable(ServiceColor::class.java.classLoader)
                 return service
             }
 

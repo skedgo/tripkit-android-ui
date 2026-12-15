@@ -12,7 +12,9 @@ import android.graphics.Paint.Style.STROKE
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
 import com.skedgo.tripkit.ui.R
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import javax.inject.Inject
 
 class VehicleMarkerIconCreator @Inject constructor(private val resources: Resources) {
@@ -43,7 +45,15 @@ class VehicleMarkerIconCreator @Inject constructor(private val resources: Resour
         textPaint.setTypeface(Typeface.DEFAULT_BOLD)
     }
 
-    fun call(bearing: Int, color: Int, text: String): Bitmap {
+    /** Black and missing badges take the brand colour, with a white number. */
+    fun call(bearing: Int, badge: ServiceBadgeColors?, text: String): Bitmap =
+        if (badge == null || badge.background == Color.BLACK) {
+            call(bearing, ResourcesCompat.getColor(resources, R.color.v4_color, null), text, Color.WHITE)
+        } else {
+            call(bearing, badge.background, text, badge.text)
+        }
+
+    private fun call(bearing: Int, color: Int, text: String, textColor: Int): Bitmap {
         val height = resources.getDimensionPixelSize(R.dimen.vehicleMarkerHeight)
         val width = resources.getDimensionPixelSize(R.dimen.vehicleMarkerWidth)
 
@@ -53,6 +63,7 @@ class VehicleMarkerIconCreator @Inject constructor(private val resources: Resour
         val center = height / 2f
 
         paint.color = color
+        textPaint.color = textColor
 
         // Draw pyramid part.
         canvas.save()

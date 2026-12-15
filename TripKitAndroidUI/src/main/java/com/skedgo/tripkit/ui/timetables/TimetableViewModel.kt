@@ -2,6 +2,7 @@ package com.skedgo.tripkit.ui.timetables
 
 import android.content.Context
 import android.content.res.Resources
+import android.graphics.Color
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
@@ -392,7 +393,8 @@ class TimetableViewModel @Inject constructor(
                     tmpServiceList.add(
                         TimetableHeaderLineItem(
                             it.serviceNumber.value.orEmpty(),
-                            it.serviceColor.value ?: 0
+                            it.serviceColor.value ?: 0,
+                            it.serviceTextColor.value ?: Color.WHITE
                         )
                     )
                 }

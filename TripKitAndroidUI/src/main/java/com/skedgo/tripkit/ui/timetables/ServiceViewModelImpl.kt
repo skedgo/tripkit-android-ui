@@ -2,6 +2,7 @@ package com.skedgo.tripkit.ui.timetables
 
 import android.content.Context
 import com.skedgo.tripkit.ui.utils.ServiceAccessibility
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
@@ -174,15 +175,9 @@ internal class ServiceViewModelImpl @Inject constructor(
     }
 
     private fun presentServiceColor(service: TimetableEntry) {
-        service.serviceColor?.let {
-            when (it.color) {
-                Color.BLACK, Color.WHITE -> {
-                    serviceColor.postValue(Color.BLACK)
-                }
-                else -> {
-                    serviceColor.postValue(it.color)
-                }
-            }
+        ServiceBadgeColors.of(service.serviceColor, service.serviceTextColor)?.let {
+            serviceColor.postValue(it.background)
+            serviceTextColor.postValue(it.text)
         }
     }
 

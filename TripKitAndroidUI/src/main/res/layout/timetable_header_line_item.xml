@@ -26,7 +26,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:id="@+id/serviceLine"
-            android:textColor="@android:color/white"
+            android:textColor="@{data.serviceTextColor}"
             android:paddingLeft="4dp"
             android:paddingRight="4dp"
             style="@style/TextAppearance.MaterialComponents.Caption" />

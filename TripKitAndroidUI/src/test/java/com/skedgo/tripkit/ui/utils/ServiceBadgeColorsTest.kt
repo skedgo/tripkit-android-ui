@@ -28,7 +28,7 @@ class ServiceBadgeColorsTest {
         assertEquals(ServiceBadgeColors(navy.color, Color.WHITE), ServiceBadgeColors.of(navy, null))
     }
 
-    @Test fun `without a text colour, white and black badges turn black`() {
+    @Test fun `without a text colour, white badges turn black`() {
         assertEquals(ServiceBadgeColors(Color.BLACK, Color.WHITE), ServiceBadgeColors.of(white, null))
         assertEquals(ServiceBadgeColors(Color.BLACK, Color.WHITE), ServiceBadgeColors.of(black, null))
     }
