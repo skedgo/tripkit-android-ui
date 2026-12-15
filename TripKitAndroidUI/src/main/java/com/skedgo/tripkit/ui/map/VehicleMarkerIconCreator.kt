@@ -46,12 +46,17 @@ class VehicleMarkerIconCreator @Inject constructor(private val resources: Resour
     }
 
     /** Black and missing badges take the brand colour, with a white number. */
-    fun call(bearing: Int, badge: ServiceBadgeColors?, text: String): Bitmap =
+    fun markerColors(badge: ServiceBadgeColors?): ServiceBadgeColors =
         if (badge == null || badge.background == Color.BLACK) {
-            call(bearing, ResourcesCompat.getColor(resources, R.color.v4_color, null), text, Color.WHITE)
+            ServiceBadgeColors(ResourcesCompat.getColor(resources, R.color.v4_color, null), Color.WHITE)
         } else {
-            call(bearing, badge.background, text, badge.text)
+            badge
         }
+
+    fun call(bearing: Int, badge: ServiceBadgeColors?, text: String): Bitmap {
+        val colors = markerColors(badge)
+        return call(bearing, colors.background, text, colors.text)
+    }
 
     private fun call(bearing: Int, color: Int, text: String, textColor: Int): Bitmap {
         val height = resources.getDimensionPixelSize(R.dimen.vehicleMarkerHeight)

@@ -347,7 +347,9 @@ class TimetableMapContributor(val fragment: Fragment) : TripKitMapContributor {
             } else service!!.serviceNumber)!!.let {
                 if (it.length > maxLength) it.take(maxLength - 1) + "…" else it
             }
-        val icon = vehicleMarkerIconCreatorLazy.get().call(bearing, ServiceBadgeColors.of(service!!.serviceColor, service!!.serviceTextColor), text)
+        val colors = vehicleMarkerIconCreatorLazy.get()
+            .markerColors(ServiceBadgeColors.of(service!!.serviceColor, service!!.serviceTextColor))
+        val icon = vehicleMarkerIconCreatorLazy.get().call(bearing, colors, text)
         val markerTitle = title
         return run {
             val millis = vehicle.lastUpdateTime.toMillisFromApiSeconds()
@@ -377,7 +379,7 @@ class TimetableMapContributor(val fragment: Fragment) : TripKitMapContributor {
                 R.drawable.pulse_circle,
                 125,
                 125,
-                color
+                colors.background
             ) // Convert drawable to Bitmap
             val overlayOptions = GroundOverlayOptions()
                 .position(location, 100f) // Initial size in meters
