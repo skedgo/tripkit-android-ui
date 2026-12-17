@@ -22,14 +22,16 @@ class ServiceBadgeColorsTest {
         assertEquals(ServiceBadgeColors(Color.WHITE, Color.BLACK), ServiceBadgeColors.of(white, black))
         assertEquals(ServiceBadgeColors(yellow.color, Color.BLACK), ServiceBadgeColors.of(yellow, black))
         assertEquals(ServiceBadgeColors(navy.color, yellow.color), ServiceBadgeColors.of(navy, yellow))
+        assertEquals(ServiceBadgeColors(Color.BLACK, yellow.color), ServiceBadgeColors.of(black, yellow))
     }
 
-    @Test fun `without a text colour, the number is white`() {
+    @Test fun `without a text colour, light badges keep their backgrounds with black text`() {
+        assertEquals(ServiceBadgeColors(Color.WHITE, Color.BLACK), ServiceBadgeColors.of(white, null))
+        assertEquals(ServiceBadgeColors(yellow.color, Color.BLACK), ServiceBadgeColors.of(yellow, null))
+    }
+
+    @Test fun `without a text colour, dark badges keep their backgrounds with white text`() {
         assertEquals(ServiceBadgeColors(navy.color, Color.WHITE), ServiceBadgeColors.of(navy, null))
-    }
-
-    @Test fun `without a text colour, white badges turn black`() {
-        assertEquals(ServiceBadgeColors(Color.BLACK, Color.WHITE), ServiceBadgeColors.of(white, null))
         assertEquals(ServiceBadgeColors(Color.BLACK, Color.WHITE), ServiceBadgeColors.of(black, null))
     }
 

@@ -2,6 +2,8 @@ package com.skedgo.tripkit.ui.timetables
 
 import android.content.Context
 import android.graphics.Color
+import androidx.arch.core.executor.ArchTaskExecutor
+import androidx.arch.core.executor.TaskExecutor
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.test.core.app.ApplicationProvider
 import com.skedgo.TripKit
@@ -133,8 +135,41 @@ class ServiceViewModelImplTest : MockKTest() {
 
     @Test fun `recycled rows without a text colour get white numbers again`() {
         bindBadge(ServiceColor(255, 234, 0), ServiceColor(0, 0, 0))
-        bindBadge(ServiceColor(255, 255, 255), null)
-        Assert.assertEquals(Color.BLACK, viewModel.serviceColor.value)
+        bindBadge(ServiceColor(0, 105, 180), null)
+        Assert.assertEquals(Color.rgb(0, 105, 180), viewModel.serviceColor.value)
         Assert.assertEquals(Color.WHITE, viewModel.serviceTextColor.value)
+    }
+
+    @Test fun `header uses the service name and badge colours before row LiveData is dispatched`() {
+        val pendingUpdates = ArrayDeque<Runnable>()
+        val executor = ArchTaskExecutor.getInstance()
+        executor.setDelegate(object : TaskExecutor() {
+            override fun executeOnDiskIO(runnable: Runnable) = runnable.run()
+            override fun postToMainThread(runnable: Runnable) {
+                pendingUpdates.addLast(runnable)
+            }
+            override fun isMainThread() = true
+        })
+
+        try {
+            viewModel.setService("", TimetableEntry().apply {
+                frequency = 600
+                serviceNumber = ""
+                serviceName = "Airport Express"
+                serviceColor = ServiceColor(255, 255, 255)
+                serviceTextColor = ServiceColor(0, 0, 128)
+            }, DateTimeZone.UTC)
+
+            Assert.assertNull(viewModel.serviceNumber.value)
+            Assert.assertNull(viewModel.serviceColor.value)
+            val header = viewModel.toTimetableHeaderLineItem()
+            Assert.assertEquals("Airport Express", header.serviceNumber)
+            Assert.assertEquals(Color.WHITE, header.serviceColor)
+            Assert.assertEquals(Color.rgb(0, 0, 128), header.serviceTextColor)
+        } finally {
+            while (pendingUpdates.isNotEmpty()) pendingUpdates.removeFirst().run()
+            executor.setDelegate(null)
+        }
+        Assert.assertEquals("Airport Express", viewModel.serviceNumber.value)
     }
 }

@@ -45,13 +45,12 @@ class VehicleMarkerIconCreator @Inject constructor(private val resources: Resour
         textPaint.setTypeface(Typeface.DEFAULT_BOLD)
     }
 
-    /** Black and missing badges take the brand colour, with a white number. */
+    /** Uses the brand colour and a white number when there is no service badge. */
     fun markerColors(badge: ServiceBadgeColors?): ServiceBadgeColors =
-        if (badge == null || badge.background == Color.BLACK) {
-            ServiceBadgeColors(ResourcesCompat.getColor(resources, R.color.v4_color, null), Color.WHITE)
-        } else {
-            badge
-        }
+        badge ?: ServiceBadgeColors(
+            ResourcesCompat.getColor(resources, R.color.v4_color, null),
+            Color.WHITE
+        )
 
     fun call(bearing: Int, badge: ServiceBadgeColors?, text: String): Bitmap {
         val colors = markerColors(badge)

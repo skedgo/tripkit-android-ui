@@ -35,6 +35,7 @@ import com.skedgo.tripkit.ui.routing.GetRoutingConfig
 import com.skedgo.tripkit.ui.routingresults.TripGroupRepository
 import com.skedgo.tripkit.ui.trippreview.ExternalAction
 import com.skedgo.tripkit.ui.utils.Optional
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import com.skedgo.tripkit.ui.utils.ignoreNetworkErrors
 import com.skedgo.tripkit.ui.views.MultiStateView
 import io.reactivex.BackpressureStrategy
@@ -78,6 +79,17 @@ private data class TimetableServicesResult(
     val parentStop: Optional<ScheduledStop>,
     val isSelectedTime: Boolean
 )
+
+internal fun ServiceViewModel.toTimetableHeaderLineItem(): TimetableHeaderLineItem {
+    val entry = service
+    val badge = ServiceBadgeColors.of(entry.serviceColor, entry.serviceTextColor)
+    val label = if (entry.serviceNumber.isNullOrBlank()) entry.serviceName else entry.serviceNumber
+    return TimetableHeaderLineItem(
+        label.orEmpty(),
+        badge?.background ?: Color.TRANSPARENT,
+        badge?.text ?: Color.WHITE
+    )
+}
 
 internal fun TimetableEntry.departureCountDownTimeInMins(nowInMillis: Long): Long {
     val secsToDepart = TimeUnit.SECONDS.toMillis(realTimeDeparture(this, realtimeVehicle)) - nowInMillis
@@ -386,20 +398,10 @@ class TimetableViewModel @Inject constructor(
                 viewModelScope.launch {
                     applyServicesUpdateSafely(it)
                 }
-                val tmpServiceList: MutableList<TimetableHeaderLineItem> =
-                    arrayListOf<TimetableHeaderLineItem>()
-
-                it.forEach {
-                    tmpServiceList.add(
-                        TimetableHeaderLineItem(
-                            it.serviceNumber.value.orEmpty(),
-                            it.serviceColor.value ?: 0,
-                            it.serviceTextColor.value ?: Color.WHITE
-                        )
-                    )
-                }
                 serviceNumbers.postValue(
-                    tmpServiceList.distinctBy { it.serviceNumber }.sortedBy { it.serviceNumber }
+                    it.map { service -> service.toTimetableHeaderLineItem() }
+                        .distinctBy { item -> item.serviceNumber }
+                        .sortedBy { item -> item.serviceNumber }
                 )
             }, {
                 if(BuildConfig.DEBUG) it.printStackTrace()
