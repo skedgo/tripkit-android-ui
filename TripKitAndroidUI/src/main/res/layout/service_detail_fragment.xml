@@ -84,7 +84,7 @@
                     android:paddingLeft="4dp"
                     android:paddingRight="4dp"
                     android:text="@{viewModel.serviceNumber}"
-                    android:textColor="@android:color/white"
+                    android:textColor="@{viewModel.serviceTextColor}"
                     tools:text="U1" />
             </androidx.cardview.widget.CardView>
 

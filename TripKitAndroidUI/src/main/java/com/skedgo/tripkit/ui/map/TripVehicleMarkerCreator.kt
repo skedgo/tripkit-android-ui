@@ -2,7 +2,6 @@ package com.skedgo.tripkit.ui.map
 
 import android.content.Context
 import android.content.res.Resources
-import android.graphics.Color
 import android.text.TextUtils
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
@@ -12,7 +11,7 @@ import com.skedgo.tripkit.common.util.StringUtils.capitalizeFirst
 import com.skedgo.tripkit.common.util.StringUtils.firstNonEmpty
 import com.skedgo.tripkit.routing.TripSegment
 import com.skedgo.tripkit.routing.VehicleMode.BUS
-import com.skedgo.tripkit.ui.R
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import dagger.Lazy
 import javax.inject.Inject
 
@@ -57,15 +56,11 @@ class TripVehicleMarkerCreator @Inject internal constructor(
         val bearing = if (vehicle.location == null
         ) 0
         else vehicle.location.bearing
-        val color = if (segment.serviceColor == null || segment.serviceColor!!.color == Color.BLACK
-        ) resources.getColor(R.color.v4_color)
-        else segment.serviceColor!!.color
-
         val text = if (TextUtils.isEmpty(segment.serviceNumber)
         ) (if (segment.mode == null) "" else capitalizeFirst(segment.mode.toString()))
         else segment.serviceNumber!!
 
-        val icon = vehicleMarkerIconCreatorLazy.get().call(bearing, color, text)
+        val icon = vehicleMarkerIconCreatorLazy.get().call(bearing, ServiceBadgeColors.of(segment.serviceColor, segment.serviceTextColor), text)
         return MarkerOptions()
             .icon(BitmapDescriptorFactory.fromBitmap(icon))
             .rotation(bearing.toFloat())

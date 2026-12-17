@@ -1,11 +1,14 @@
 package com.skedgo.tripkit.ui.data
 
 import android.database.Cursor
+import android.graphics.Color
 import com.google.gson.Gson
 import com.skedgo.tripkit.data.database.DbFields
+import com.skedgo.tripkit.routing.ServiceColor
 import io.mockk.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +54,7 @@ class CursorToServiceConverterTest {
         every { mockCursor.getColumnIndex(DbFields.MODE_INFO.name) } returns 22
         every { mockCursor.getColumnIndex(DbFields.SERVICE_DIRECTION.name) } returns 23
         every { mockCursor.getColumnIndex(DbFields.START_PLATFORM.name) } returns 24
+        every { mockCursor.getColumnIndex(DbFields.SERVICE_TEXT_COLOR.name) } returns 25
 
         // Mock data retrieval from the cursor
         every { mockCursor.getInt(0) } returns 12345
@@ -78,6 +82,18 @@ class CursorToServiceConverterTest {
         every { mockCursor.getString(22) } returns """{"type":"bus","name":"Express"}"""
         every { mockCursor.getString(23) } returns "Northbound"
         every { mockCursor.getString(24) } returns "Platform 3"
+        every { mockCursor.getInt(25) } returns Color.WHITE
+    }
+
+    @Test
+    fun `apply should read the service text colour`() {
+        assertEquals(ServiceColor(255, 255, 255), converter.apply(mockCursor).serviceTextColor)
+    }
+
+    @Test
+    fun `apply should leave a missing service text colour missing`() {
+        every { mockCursor.isNull(25) } returns true
+        assertNull(converter.apply(mockCursor).serviceTextColor)
     }
 
     @Test
