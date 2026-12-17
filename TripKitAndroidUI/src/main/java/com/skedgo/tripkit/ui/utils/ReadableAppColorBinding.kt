@@ -152,22 +152,23 @@ fun bindReadableActionTextColor(view: TextView, color: Int) {
 }
 
 /** Selects a literal foreground against the rendered fill, independent of DayNight aliases. */
-internal fun readableBadgeForeground(background: Int, surface: Int): Int {
+internal fun readableBadgeForeground(background: Int, surface: Int, preferred: Int? = null): Int {
+    if (preferred != null && Color.alpha(background) != 0) return preferred
     val opaqueSurface = ColorUtils.compositeColors(surface, Color.WHITE)
     val rendered = ColorUtils.compositeColors(background, opaqueSurface)
     return if (ColorUtils.calculateContrast(Color.WHITE, rendered) >=
         ColorUtils.calculateContrast(Color.BLACK, rendered)) Color.WHITE else Color.BLACK
 }
 
-@BindingAdapter("readableBadgeTextColor")
-fun bindReadableBadgeTextColor(view: TextView, background: Int) {
+@BindingAdapter(value = ["readableBadgeTextColor", "preferredBadgeTextColor"], requireAll = false)
+fun bindReadableBadgeTextColor(view: TextView, background: Int, preferred: Int? = null) {
     fun update() {
         val parent = view.parent as? View
         // A CardView owns the badge fill; composite it only once over its containing surface.
         val beneath = if (parent is CardView) parent.parent as? View else parent
         val surface = surfaceColor(beneath)
             ?: ContextCompat.getColor(view.context, R.color.white)
-        view.setTextColor(readableBadgeForeground(background, surface))
+        view.setTextColor(readableBadgeForeground(background, surface, preferred))
     }
     update()
     view.doOnAttach { update() }

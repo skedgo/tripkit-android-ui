@@ -96,6 +96,7 @@
                     android:paddingRight="4dp"
                     android:text="@{viewModel.serviceNumber}"
                     bind:readableBadgeTextColor="@{viewModel.serviceColor}"
+                    bind:preferredBadgeTextColor="@{viewModel.serviceTextColor}"
                     tools:text="U1" />
             </androidx.cardview.widget.CardView>
 

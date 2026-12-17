@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import io.reactivex.disposables.SerialDisposable
 import com.skedgo.tripkit.ui.utils.ServiceAccessibility
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
@@ -85,6 +86,7 @@ internal class ServiceViewModelImpl @Inject constructor(
     override val isOnTime = MutableLiveData<Boolean>()
 
     override val serviceColor: MutableLiveData<Int> = MutableLiveData()
+    override val serviceTextColor = MutableLiveData<Int>()
     override val isCurrentTrip = MutableLiveData(false)
 
     override val countDownTimeTextBack: MutableLiveData<Drawable> = MutableLiveData()
@@ -202,16 +204,9 @@ internal class ServiceViewModelImpl @Inject constructor(
     }
 
     private fun presentServiceColor(service: TimetableEntry) {
-        service.serviceColor?.let {
-            when (it.color) {
-                Color.BLACK, Color.WHITE -> {
-                    serviceColor.publish(Color.BLACK)
-                }
-                else -> {
-                    serviceColor.publish(it.color)
-                }
-            }
-        }
+        val badge = ServiceBadgeColors.of(service.serviceColor, service.serviceTextColor)
+        serviceColor.publish(badge?.background)
+        serviceTextColor.publish(badge?.text)
     }
 
     private fun initHelpersVMs(service: TimetableEntry) {

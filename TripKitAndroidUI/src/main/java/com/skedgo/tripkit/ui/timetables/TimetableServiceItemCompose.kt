@@ -100,6 +100,7 @@ internal fun TimetableServiceItemCompose(
         val serviceColorInt by viewModel.serviceColor.observeAsState(
             colorResource(R.color.classification_cheapest).toArgb()
         )
+        val serviceTextColorInt by viewModel.serviceTextColor.observeAsState()
         val alphaValue by viewModel.alpha.observeAsState(1f)
         val isCurrentTrip by viewModel.isCurrentTrip.observeAsState(false)
         val wheelchairIcon by viewModel.wheelchairIcon.observeAsState()
@@ -131,6 +132,7 @@ internal fun TimetableServiceItemCompose(
             countdownColor = Color(countdownColorInt),
             statusColor = Color(statusColorInt),
             routeColor = Color(serviceColorInt),
+            routeTextColor = serviceTextColorInt,
             isCurrentTrip = isCurrentTrip,
             alphaValue = alphaValue,
             isOnTime = showOnTimeIcon && isOnTime,
@@ -159,6 +161,7 @@ private fun TimetableServiceItemCard(
     countdownColor: Color,
     statusColor: Color,
     routeColor: Color,
+    routeTextColor: Int? = null,
     isCurrentTrip: Boolean,
     alphaValue: Float,
     isOnTime: Boolean,
@@ -220,7 +223,7 @@ private fun TimetableServiceItemCard(
                         horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
                     ) {
                         ModeIcon(modeInfo = modeInfo)
-                        RouteBadge(routeNumber = routeNumber, routeColor = routeColor)
+                        RouteBadge(routeNumber, routeColor, routeTextColor)
                         if (hasAlerts) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_warning),
@@ -333,7 +336,7 @@ private fun ModeIcon(modeInfo: ModeInfo?) {
 }
 
 @Composable
-private fun RouteBadge(routeNumber: String, routeColor: Color) {
+private fun RouteBadge(routeNumber: String, routeColor: Color, preferredTextColor: Int?) {
     Surface(
         shape = RoundedCornerShape(dimensionResource(R.dimen.button_radius_small)),
         color = routeColor
@@ -341,7 +344,11 @@ private fun RouteBadge(routeNumber: String, routeColor: Color) {
         Text(
             text = routeNumber,
             style = TripKitComposeTextStyles.current.labelLarge,
-            color = Color(readableBadgeForeground(routeColor.toArgb(), colorResource(R.color.subCardBackground).toArgb())),
+            color = Color(readableBadgeForeground(
+                routeColor.toArgb(),
+                colorResource(R.color.subCardBackground).toArgb(),
+                preferredTextColor
+            )),
             modifier = Modifier.padding(
                 horizontal = dimensionResource(R.dimen.spacing_small),
                 vertical = dimensionResource(R.dimen.spacing_xx_small)

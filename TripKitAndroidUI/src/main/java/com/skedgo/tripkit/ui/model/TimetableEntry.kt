@@ -95,6 +95,9 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
     @SerializedName("serviceColor")
     var serviceColor: ServiceColor? = null
 
+    @SerializedName("serviceTextColor")
+    var serviceTextColor: ServiceColor? = null
+
     @SerializedName("frequency")
     var frequency = 0
 
@@ -220,6 +223,7 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
         }
         out.writeInt(realTimeDeparture)
         out.writeInt(realTimeArrival)
+        out.writeParcelable(serviceTextColor, 0)
     }
 
     /**
@@ -286,6 +290,7 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
                 }
                 service.realTimeDeparture = `in`.readInt()
                 service.realTimeArrival = `in`.readInt()
+                service.serviceTextColor = `in`.readParcelable(ServiceColor::class.java.classLoader)
                 return service
             }
 

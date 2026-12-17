@@ -45,6 +45,15 @@ class BadgeAndBikeColorsTest {
         }
     }
 
+    @Test fun `route badge renderers prefer the supplied foreground over contrast`() {
+        val preferred = Color.BLUE
+        val text = TextView(context(false))
+        bindReadableBadgeTextColor(text, Color.YELLOW, preferred)
+        assertEquals(preferred, text.currentTextColor)
+        assertEquals(preferred, readableBadgeForeground(Color.YELLOW, Color.WHITE, preferred))
+        assertEquals(Color.BLACK, readableBadgeForeground(Color.YELLOW, Color.WHITE))
+    }
+
     @Test fun `XML card badges composite their fill exactly once`() {
         val context = context(false)
         val container = android.widget.FrameLayout(context).apply { setBackgroundColor(Color.WHITE) }

@@ -67,6 +67,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         app:readableBadgeTextColor="@{viewModel.serviceColor}"
+                        app:preferredBadgeTextColor="@{viewModel.serviceTextColor}"
                         android:paddingLeft="4dp"
                         android:paddingRight="4dp"
                         tools:text="U1"/>

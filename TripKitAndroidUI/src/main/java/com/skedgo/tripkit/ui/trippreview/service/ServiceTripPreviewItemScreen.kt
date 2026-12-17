@@ -26,6 +26,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.skedgo.tripkit.ui.compose.tripDrawableBitmap
+import com.skedgo.tripkit.ui.utils.readableBadgeForeground
 import com.skedgo.tripkit.common.model.realtimealert.RealtimeAlert
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.compose.TripKitComposeTextStyles
@@ -101,7 +103,8 @@ data class ServicePageUiState(
     val errorMessage: String?,
     val showCloseButton: Boolean,
     val canGoPrevious: Boolean,
-    val canGoNext: Boolean
+    val canGoNext: Boolean,
+    val serviceTextColor: Int? = null
 )
 
 @Composable
@@ -175,7 +178,11 @@ fun ServiceTripPreviewItemScreen(
                         Card(backgroundColor = Color(serviceColor)) {
                             Text(
                                 text = state.serviceNumber,
-                                color = Color.White,
+                                color = Color(readableBadgeForeground(
+                                    serviceColor,
+                                    colorResource(R.color.subCardBackground).toArgb(),
+                                    state.serviceTextColor
+                                )),
                                 style = TripKitComposeTextStyles.current.bodyMedium,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )

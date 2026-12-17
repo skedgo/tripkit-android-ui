@@ -38,7 +38,8 @@ fun TimetableServiceNumberChips(
         items.forEach { item ->
             TimetableServiceNumberChip(
                 serviceNumber = item.serviceNumber,
-                serviceColor = Color(item.serviceColor)
+                serviceColor = Color(item.serviceColor),
+                preferredTextColor = item.serviceTextColor
             )
         }
     }
@@ -47,7 +48,8 @@ fun TimetableServiceNumberChips(
 @Composable
 private fun TimetableServiceNumberChip(
     serviceNumber: String,
-    serviceColor: Color
+    serviceColor: Color,
+    preferredTextColor: Int?
 ) {
     Surface(
         shape = RoundedCornerShape(dimensionResource(R.dimen.button_radius_small)),
@@ -58,7 +60,11 @@ private fun TimetableServiceNumberChip(
     ) {
         Text(
             text = serviceNumber,
-            color = Color(readableBadgeForeground(serviceColor.toArgb(), colorResource(R.color.white).toArgb())),
+            color = Color(readableBadgeForeground(
+                serviceColor.toArgb(),
+                colorResource(R.color.white).toArgb(),
+                preferredTextColor
+            )),
             style = TripKitComposeTextStyles.current.labelLarge,
             modifier = Modifier.padding(
                 horizontal = dimensionResource(R.dimen.spacing_small),

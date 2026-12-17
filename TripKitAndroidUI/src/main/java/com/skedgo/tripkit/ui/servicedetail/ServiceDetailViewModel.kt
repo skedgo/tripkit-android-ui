@@ -2,6 +2,7 @@ package com.skedgo.tripkit.ui.servicedetail
 
 import android.content.Context
 import com.skedgo.tripkit.ui.utils.ServiceAccessibility
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
@@ -64,6 +65,7 @@ class ServiceDetailViewModel @Inject constructor(
 
     val stationName = ObservableField<String>()
     val serviceColor: ObservableInt = ObservableInt()
+    val serviceTextColor: ObservableInt = ObservableInt(Color.WHITE)
     val serviceNumber = ObservableField<String>()
 
     val secondaryText = ObservableField<String>()
@@ -321,6 +323,7 @@ class ServiceDetailViewModel @Inject constructor(
         serviceName: String?,
         serviceNumber: String?,
         serviceColor: ServiceColor?,
+        serviceTextColor: ServiceColor? = null,
         operator: String?,
         startStopCode: String?,
         endStopCode: String?,
@@ -359,17 +362,9 @@ class ServiceDetailViewModel @Inject constructor(
         serviceBicycleAccessible = bicycleAccessible
         updateVehicleInformation(realTimeVehicle)
 
-        serviceColor?.let {
-            when (it.color) {
-                Color.BLACK, Color.WHITE -> {
-                    this.serviceColor.set(Color.BLACK)
-                }
-
-                else -> {
-                    this.serviceColor.set(it.color)
-                }
-            }
-        }
+        val badge = ServiceBadgeColors.of(serviceColor, serviceTextColor)
+        this.serviceColor.set(badge?.background ?: Color.TRANSPARENT)
+        this.serviceTextColor.set(badge?.text ?: Color.WHITE)
 
         val request = if (regionUrls != null) {
             serviceDetailRepository.getService(
@@ -440,6 +435,7 @@ class ServiceDetailViewModel @Inject constructor(
                     serviceName = serviceName,
                     serviceNumber = segment.serviceNumber,
                     serviceColor = segment.serviceColor,
+                    serviceTextColor = segment.serviceTextColor,
                     operator = segment.serviceOperator,
                     startStopCode = segment.startStopCode.orEmpty(),
                     endStopCode = segment.endStopCode,
@@ -497,6 +493,7 @@ class ServiceDetailViewModel @Inject constructor(
                     serviceName = serviceTitle,
                     serviceNumber = _entry.serviceNumber,
                     serviceColor = _entry.serviceColor,
+                    serviceTextColor = _entry.serviceTextColor,
                     operator = _entry.operator,
                     // A stop-based service detail should show the complete service. Supplying the
                     // selected stop code makes service.json return only a partial set of shapes.

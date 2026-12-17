@@ -1,7 +1,6 @@
 package com.skedgo.tripkit.ui.timetables
 
 import android.content.Context
-import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -34,6 +33,7 @@ import com.skedgo.tripkit.data.regions.RegionService
 import com.skedgo.tripkit.logging.ErrorLogger
 import com.skedgo.tripkit.routing.RealTimeVehicle
 import com.skedgo.tripkit.ui.R
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import com.skedgo.tripkit.ui.TripKitUI
 import com.skedgo.tripkit.ui.map.TimeLabelMaker
 import com.skedgo.tripkit.ui.map.VehicleMarkerIconCreator
@@ -363,10 +363,6 @@ class TimetableMapContributor(val fragment: Fragment) : TripKitMapContributor {
             }
         }
         val bearing = if (vehicle.location == null) 0 else vehicle.location.bearing
-        val color =
-            if (service!!.serviceColor == null || service!!.serviceColor?.color == Color.BLACK) fragment.resources.getColor(
-                R.color.v4_color
-            ) else service!!.serviceColor?.color!!
         val maxLength = 3
         val text =
             (if (TextUtils.isEmpty(service!!.serviceNumber)) {
@@ -374,7 +370,9 @@ class TimetableMapContributor(val fragment: Fragment) : TripKitMapContributor {
             } else service!!.serviceNumber)!!.let {
                 if (it.length > maxLength) it.take(maxLength - 1) + "…" else it
             }
-        val icon = vehicleMarkerIconCreatorLazy.get().call(bearing, color, text)
+        val colors = vehicleMarkerIconCreatorLazy.get()
+            .markerColors(ServiceBadgeColors.of(service!!.serviceColor, service!!.serviceTextColor))
+        val icon = vehicleMarkerIconCreatorLazy.get().call(bearing, colors, text)
         val markerTitle = title
         return run {
             val millis = vehicle.lastUpdateTime.toMillisFromApiSeconds()
@@ -404,7 +402,7 @@ class TimetableMapContributor(val fragment: Fragment) : TripKitMapContributor {
                 R.drawable.pulse_circle,
                 125,
                 125,
-                color
+                colors.background
             ) // Convert drawable to Bitmap
             val overlayOptions = GroundOverlayOptions()
                 .position(location, 100f) // Initial size in meters
