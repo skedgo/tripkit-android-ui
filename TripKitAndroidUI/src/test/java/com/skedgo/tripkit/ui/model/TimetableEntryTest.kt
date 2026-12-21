@@ -21,6 +21,8 @@ class TimetableEntryTest {
             alertHashCodes = arrayListOf(42L)
             startPlatform = "Platform 3"
             isCancelled = true
+            realTimeDeparture = 123
+            realTimeArrival = 456
         }
 
         val parcel = Parcel.obtain()
@@ -36,5 +38,7 @@ class TimetableEntryTest {
         assertEquals(listOf(42L), copy.alertHashCodes)
         assertEquals("Platform 3", copy.startPlatform)
         assertEquals(true, copy.isCancelled)
+        assertEquals(123, copy.realTimeDeparture)
+        assertEquals(456, copy.realTimeArrival)
     }
 }

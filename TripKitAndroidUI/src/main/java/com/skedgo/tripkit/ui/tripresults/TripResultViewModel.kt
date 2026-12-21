@@ -103,8 +103,13 @@ class TripResultViewModel @Inject constructor(
     val alternateTripVisible = MutableLiveData(false)
     val costVisible = MutableLiveData(true)
     val cost = MutableLiveData<String>()
+
     val moreButtonVisible = MutableLiveData(false)
     var moreButtonText = MutableLiveData<String>()
+
+    val actionButtonVisible = MutableLiveData(false)
+    var actionButtonText = MutableLiveData<String>()
+
     var accessibilityLabel = MutableLiveData<String>()
     var otherTripGroups: List<Trip>? = null
     var classification = TripGroupClassifier.Classification.NONE
@@ -210,6 +215,10 @@ class TripResultViewModel @Inject constructor(
                     actionButtonHandler?.getPrimaryAction(context, trip)
 
                 actionButtonText?.let {
+                    /*
+                    this@TripResultViewModel.actionButtonText = it
+                    actionButtonVisible.value = true
+                    */
                     moreButtonText = it
                     moreButtonVisible.value = true
                 }
@@ -219,7 +228,11 @@ class TripResultViewModel @Inject constructor(
             moreButtonVisible.value = true
         }
 
-        trip.availabilityInfo?.let { _availabilityInfo.postValue(it) }
+        val availabilityMessage = trip.availabilityInfo.orEmpty()
+        _availabilityInfo.postValue(if (trip.wheelchairAccessUnconfirmed) {
+            listOf(resources.getString(R.string.trip_wheelchair_access_unconfirmed), availabilityMessage)
+                .filter { it.isNotBlank() }.joinToString("\n")
+        } else availabilityMessage)
         _isActionEnabled.postValue(trip.getAvailability() == Availability.Available)
     }
 

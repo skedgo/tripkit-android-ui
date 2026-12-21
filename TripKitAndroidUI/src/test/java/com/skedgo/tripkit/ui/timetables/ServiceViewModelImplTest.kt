@@ -41,7 +41,7 @@ class ServiceViewModelImplTest : MockKTest() {
         mockkObject(TripKit.Companion)
         every { TripKit.getInstance() } returns mockk(relaxed = true)
         val realtime = mockk<GetRealtimeText>()
-        every { realtime.execute(any(), any(), any()) } returns Pair("Scheduled", R.color.black1)
+        every { realtime.getWithIsOnTime(any(), any(), any()) } returns Triple("Scheduled", R.color.black1, false)
         viewModel = ServiceViewModelImpl(context, OccupancyViewModel(context),
             ServiceAlertViewModel(context), mockk(relaxed = true), mockk(relaxed = true),
             realtime, mockk(relaxed = true))
@@ -152,13 +152,19 @@ class ServiceViewModelImplTest : MockKTest() {
         })
 
         try {
-            viewModel.setService("", TimetableEntry().apply {
+            val entry = TimetableEntry().apply {
                 frequency = 600
                 serviceNumber = ""
                 serviceName = "Airport Express"
                 serviceColor = ServiceColor(255, 255, 255)
                 serviceTextColor = ServiceColor(0, 0, 128)
-            }, DateTimeZone.UTC)
+            }
+            java.util.concurrent.FutureTask {
+                viewModel.setService("", entry, DateTimeZone.UTC)
+            }.also { task ->
+                Thread(task).start()
+                task.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
 
             Assert.assertNull(viewModel.serviceNumber.value)
             Assert.assertNull(viewModel.serviceColor.value)
