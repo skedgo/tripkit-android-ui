@@ -30,19 +30,56 @@ open class FetchAndLoadTimetable @Inject constructor(
         disembarkationStopCodes: List<String>?,
         region: Region,
         startTimeInSecs: Long
-    ): Single<Pair<List<TimetableEntry>, Optional<ScheduledStop>>> {
+    ): Single<Pair<List<TimetableEntry>, Optional<ScheduledStop>>> =
+        fetchAndLoad(embarkationStopCodes, disembarkationStopCodes, region, startTimeInSecs, false)
 
+    internal fun executeWithPredictions(
+        embarkationStopCodes: List<String>,
+        disembarkationStopCodes: List<String>?,
+        region: Region,
+        startTimeInSecs: Long
+    ): Single<Pair<List<TimetableEntry>, Optional<ScheduledStop>>> =
+        fetchAndLoad(embarkationStopCodes, disembarkationStopCodes, region, startTimeInSecs, true)
+
+    private fun fetchAndLoad(
+        embarkationStopCodes: List<String>,
+        disembarkationStopCodes: List<String>?,
+        region: Region,
+        startTimeInSecs: Long,
+        includePredictions: Boolean
+    ): Single<Pair<List<TimetableEntry>, Optional<ScheduledStop>>> {
         return fetchTimetable.execute(
             embarkationStopCodes,
             disembarkationStopCodes,
             region,
             startTimeInSecs
-        ).flatMap { (departures, parentStop) ->
-            val departuresByService = departures.groupBy {
+        ).flatMap { (fresh, parentStop) ->
+            // The cache indexes scheduled time. Also load earlier rows returned by this
+            // request when their estimates place them within its window.
+            val earliestPredictedSchedule = if (includePredictions) {
+                fresh.asSequence()
+                    .filter { it.startTimeInSecs in 1..startTimeInSecs && it.realTimeDeparture.toLong() > startTimeInSecs }
+                    .minOfOrNull { it.startTimeInSecs }
+            } else {
+                null
+            }
+            val cacheStart = earliestPredictedSchedule?.minus(1) ?: startTimeInSecs
+            val departuresByService = fresh.groupBy {
                 Triple(it.serviceTripId, it.serviceTime, it.endStopCode.orEmpty())
             }
-            loadTimetable(embarkationStopCodes, startTimeInSecs).map { entries ->
-                entries.forEach { entry ->
+            loadTimetable(embarkationStopCodes, cacheStart).map { cached ->
+                if (includePredictions) {
+                    // The legacy cache stores the schedule. Use this response's estimates for the
+                    // first paint, before latest.json can update the same concrete departure.
+                    val predictions = fresh.filter { it.realTimeDeparture > 0 }.associateBy {
+                        PredictionKey(it.serviceTripId, it.startStop?.code ?: it.stopCode, it.startTimeInSecs)
+                    }
+                    cached.forEach { entry ->
+                        predictions[PredictionKey(entry.serviceTripId, entry.stopCode, entry.startTimeInSecs)]
+                            ?.let { entry.realTimeDeparture = it.realTimeDeparture }
+                    }
+                }
+                cached.forEach { entry ->
                     val candidates = departuresByService[
                         Triple(entry.serviceTripId, entry.serviceTime, entry.endStopCode.orEmpty())
                     ].orEmpty()
@@ -52,10 +89,12 @@ open class FetchAndLoadTimetable @Inject constructor(
                     } ?: candidates.singleOrNull()
                     entry.serviceDetailDeparture = source?.serviceDetailDeparture
                 }
-                entries to parentStop
+                cached to parentStop
             }
         }
     }
+
+    private data class PredictionKey(val tripId: String?, val stopCode: String?, val scheduledTime: Long)
 
     private fun loadTimetable(
         embarkationStopCodes: List<String>,
@@ -106,7 +145,12 @@ open class FetchAndLoadTimetable @Inject constructor(
                     .map { services ->
                         // Deduplicate by serviceTripId to avoid showing the same service multiple times
                         // when it's stored with different stop codes in the database
-                        val deduplicatedServices = services.distinctBy { it.serviceTripId }
+                        // Parent-station aliases are also stored for legacy timetable queries.
+                        // Prefer a real platform row so Service Detail can identify the selected
+                        // visit in service.json, whose stops use platform codes.
+                        val deduplicatedServices = services.groupBy { it.serviceTripId }.values.map { entries ->
+                            entries.firstOrNull { it.stopCode !in embarkationStopCodes } ?: entries.first()
+                        }
                         deduplicatedServices
                     }
             }

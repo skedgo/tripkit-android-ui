@@ -16,6 +16,7 @@ import com.google.android.material.button.MaterialButton
 import com.skedgo.tripkit.logging.ErrorLogger
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.core.addTo
+import com.skedgo.tripkit.ui.core.permissions.foregroundLocationPermission
 import com.skedgo.tripkit.ui.utils.applyEdgeToEdgeSafeAreaMargins
 import com.skedgo.tripkit.ui.utils.showConfirmationPopUpDialog
 import com.skedgo.tripkit.checkIfLocationProviderIsEnabled
@@ -106,9 +107,10 @@ open class LocationEnhancedMapFragment : BaseMapFragment() {
             return
         }
 
+        val permission = requireContext().foregroundLocationPermission()
         ExcuseMe.couldYouGive(this)
-            .permissionFor(android.Manifest.permission.ACCESS_FINE_LOCATION) {
-                if (it.granted.contains(android.Manifest.permission.ACCESS_FINE_LOCATION)) {
+            .permissionFor(permission) {
+                if (permission in it.granted) {
                     locationStream
                         .take(1)
                         .singleOrError()

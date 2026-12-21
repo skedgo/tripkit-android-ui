@@ -24,9 +24,11 @@ abstract class ServiceViewModel() : RxViewModel() {
     abstract val alpha: MutableLiveData<Float>
     abstract val countDownTimeTextBack: MutableLiveData<Drawable>
     abstract val serviceColor: MutableLiveData<Int>
+    abstract val serviceTextColor: MutableLiveData<Int>
     abstract val showOccupancyInfo: MutableLiveData<Boolean>
     abstract val showBicycleAccessible: MutableLiveData<Boolean>
     abstract val isCurrentTrip: MutableLiveData<Boolean>
+    abstract val isOnTime: MutableLiveData<Boolean>
 
 //    abstract val wheelchairAccessible: ObservableBoolean
 //    abstract val wheelchairInaccessible: ObservableBoolean

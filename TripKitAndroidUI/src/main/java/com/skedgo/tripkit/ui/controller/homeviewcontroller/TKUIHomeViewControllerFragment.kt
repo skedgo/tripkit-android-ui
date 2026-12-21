@@ -1,6 +1,5 @@
 package com.skedgo.tripkit.ui.controller.homeviewcontroller
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -50,6 +49,7 @@ import com.skedgo.tripkit.ui.controller.utils.actionhandler.TKUIActionButtonHand
 import com.skedgo.tripkit.ui.core.BaseFragment
 import com.skedgo.tripkit.ui.core.addTo
 import com.skedgo.tripkit.ui.core.module.ViewModelFactory
+import com.skedgo.tripkit.ui.core.permissions.foregroundLocationPermission
 import com.skedgo.tripkit.ui.databinding.FragmentTkuiHomeViewControllerBinding
 import com.skedgo.tripkit.ui.dialog.UpdateModalDialog
 import com.skedgo.tripkit.ui.locationpointer.LocationPointerFragment
@@ -274,8 +274,8 @@ class TKUIHomeViewControllerFragment :
 
             if (restoredSheetState != null) {
                 viewModel.setMyLocationButtonVisible(showMyLocationButtonWithoutPermission ||
-                    requireContext().isPermissionGranted(Manifest.permission.ACCESS_FINE_LOCATION))
-            } else if (requireContext().isPermissionGranted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                    requireContext().isPermissionGranted(requireContext().foregroundLocationPermission()))
+            } else if (requireContext().isPermissionGranted(requireContext().foregroundLocationPermission())) {
                 mapFragment.animateToMyLocation()
                 viewModel.setMyLocationButtonVisible(true)
             } else {
@@ -879,9 +879,10 @@ class TKUIHomeViewControllerFragment :
             return
         }
 
+        val permission = requireContext().foregroundLocationPermission()
         ExcuseMe.couldYouGive(this)
-            .permissionFor(Manifest.permission.ACCESS_FINE_LOCATION) {
-                callback.invoke(it.granted.contains(Manifest.permission.ACCESS_FINE_LOCATION))
+            .permissionFor(permission) {
+                callback.invoke(permission in it.granted)
             }
     }
 
@@ -1161,7 +1162,7 @@ class TKUIHomeViewControllerFragment :
          * @param bottomSheetVisibilityCallback Callback to detect if [TKUIHomeViewControllerFragment]
          * bottom sheet is hidden (0) or visible (1)
          * @param showMyLocationButtonWithoutPermission when true, show my location button even if
-         * [Manifest.permission.ACCESS_FINE_LOCATION] is not yet granted and permission request will be asked
+         * the foreground location permission is not yet granted and permission request will be asked
          * once the button is clicked.Will hide the button if false.
          * @param onBackPressOnEmptyBottomSheetCallback callback to be triggered when user clicked
          * back button and [TKUIHomeViewControllerFragment]'s [TKUIHomeBottomSheetFragment] is empty so the action

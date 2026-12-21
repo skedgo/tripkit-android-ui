@@ -14,6 +14,12 @@ open class RealTimeChoreographer @Inject constructor(
     private val realTimeRepository: RealTimeRepository
 ) {
 
+    /** Poll the full service once for both its stop estimates and map vehicle information. */
+    open fun getServiceResults(region: Region, service: IRealTimeElement): Observable<ServiceRealtimeUpdate> =
+        realTimeRepository.getServiceUpdates(region.name!!, service).toObservable()
+            .onErrorResumeNext(Observable.empty<ServiceRealtimeUpdate>())
+            .repeatWhen { it.delay(UPDATE_INTERVAL, TimeUnit.MILLISECONDS) }
+
     open fun getRealTimeResults(
         region: Region,
         elements: List<IRealTimeElement>

@@ -3,9 +3,10 @@ package com.skedgo.tripkit.ui.data.realtime
 import com.skedgo.tripkit.common.model.realtimealert.RealtimeAlert
 import com.skedgo.tripkit.routing.RealTimeVehicle
 
-/** Only the service's assigned vehicle owns the response's trip, alerts and stop times. */
+/** Preserve assigned-vehicle data or explicit endpoint estimates; alternatives never own trip timing. */
 fun LatestServiceResponse.toRealTimeVehicles(): List<RealTimeVehicle> =
-    listOfNotNull(realtimeVehicle()?.apply {
+    listOfNotNull((realtimeVehicle() ?: if ((startTime() ?: 0) > 0 || (endTime() ?: 0) > 0)
+        RealTimeVehicle() else null)?.apply {
         alerts = ArrayList<RealtimeAlert>(alerts().orEmpty())
         serviceTripId = serviceTripID()
         startStopCode = startStopCode()

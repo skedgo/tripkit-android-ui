@@ -1,7 +1,6 @@
 package com.skedgo.tripkit.ui.map.servicestop
 
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.LayoutInflater
@@ -28,6 +27,7 @@ import com.skedgo.tripkit.data.regions.RegionService
 import com.skedgo.tripkit.routing.RealTimeVehicle
 import com.skedgo.tripkit.routing.TripSegment
 import com.skedgo.tripkit.ui.R
+import com.skedgo.tripkit.ui.utils.ServiceBadgeColors
 import com.skedgo.tripkit.ui.TripKitUI
 import com.skedgo.tripkit.ui.map.LocationEnhancedMapFragment
 import com.skedgo.tripkit.ui.map.SimpleCalloutView
@@ -237,18 +237,12 @@ class ServiceStopMapFragment : LocationEnhancedMapFragment(), OnInfoWindowClickL
         }
 
         val bearing = if (vehicle.location == null) 0 else vehicle.location.bearing
-        val color =
-            if (service?.serviceColor == null || service?.serviceColor?.color == Color.BLACK) {
-                resources.getColor(R.color.v4_color)
-            } else {
-                service?.serviceColor?.color!!
-            }
         val text =
             if (TextUtils.isEmpty(service!!.serviceNumber)) (if (mStop == null || mStop!!.type == null) "" else capitalizeFirst(
                 mStop!!.type.toString()
             )) else service!!.serviceNumber!!
 
-        val icon = vehicleMarkerIconCreatorLazy!!.get().call(bearing, color, text)
+        val icon = vehicleMarkerIconCreatorLazy!!.get().call(bearing, ServiceBadgeColors.of(service?.serviceColor, service?.serviceTextColor), text)
         val markerTitle = title
 
         val context = requireActivity().applicationContext

@@ -1,0 +1,114 @@
+[
+  {
+    "name": "delta0",
+    "original": 1795777080,
+    "predicted": 1795777080,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta-360",
+    "original": 1795777080,
+    "predicted": 1795776720,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta-120",
+    "original": 1795777080,
+    "predicted": 1795776960,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta-61",
+    "original": 1795777080,
+    "predicted": 1795777019,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta-60",
+    "original": 1795777080,
+    "predicted": 1795777020,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta59",
+    "original": 1795777080,
+    "predicted": 1795777139,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta60",
+    "original": 1795777080,
+    "predicted": 1795777140,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta119",
+    "original": 1795777080,
+    "predicted": 1795777199,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta120",
+    "original": 1795777080,
+    "predicted": 1795777200,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta240",
+    "original": 1795777080,
+    "predicted": 1795777320,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "delta360",
+    "original": 1795777080,
+    "predicted": 1795777440,
+    "capable": true,
+    "realtime": true,
+    "cancelled": false
+  },
+  {
+    "name": "scheduled",
+    "original": 1795777080,
+    "predicted": 1795777080,
+    "capable": true,
+    "realtime": false,
+    "cancelled": false
+  },
+  {
+    "name": "incapable",
+    "original": 1795777080,
+    "predicted": 1795777080,
+    "capable": false,
+    "realtime": false,
+    "cancelled": false
+  },
+  {
+    "name": "cancelled",
+    "original": 1795777080,
+    "predicted": 1795777080,
+    "capable": true,
+    "realtime": true,
+    "cancelled": true
+  }
+]

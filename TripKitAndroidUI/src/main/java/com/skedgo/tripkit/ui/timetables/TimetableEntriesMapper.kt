@@ -65,6 +65,9 @@ class TimetableEntriesMapper @Inject constructor(
                     serviceValuesList[i].put(DbFields.SERVICE_COLOR_BLUE.name, it.blue)
                     serviceValuesList[i].put(DbFields.SERVICE_COLOR_GREEN.name, it.green)
                 }
+                service.serviceTextColor?.let {
+                    serviceValuesList[i].put(DbFields.SERVICE_TEXT_COLOR.name, it.color)
+                }
 
                 service.alertHashCodes?.let {
                     realtimeAlertRepository.addAlertHashCodesForId("$serviceId", it.toList())

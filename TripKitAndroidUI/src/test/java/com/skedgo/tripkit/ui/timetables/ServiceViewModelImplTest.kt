@@ -1,6 +1,9 @@
 package com.skedgo.tripkit.ui.timetables
 
 import android.content.Context
+import android.graphics.Color
+import androidx.arch.core.executor.ArchTaskExecutor
+import androidx.arch.core.executor.TaskExecutor
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.test.core.app.ApplicationProvider
 import com.skedgo.TripKit
@@ -8,6 +11,7 @@ import com.skedgo.tripkit.DefaultTripPreferences
 import com.skedgo.tripkit.common.model.TransportMode
 import com.skedgo.tripkit.ui.tripresults.PrefsBasedTransportViewFilter
 import com.skedgo.tripkit.routing.RealTimeVehicle
+import com.skedgo.tripkit.routing.ServiceColor
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
 import com.google.gson.Gson
 import com.skedgo.tripkit.ui.R
@@ -37,7 +41,7 @@ class ServiceViewModelImplTest : MockKTest() {
         mockkObject(TripKit.Companion)
         every { TripKit.getInstance() } returns mockk(relaxed = true)
         val realtime = mockk<GetRealtimeText>()
-        every { realtime.execute(any(), any(), any()) } returns Pair("Scheduled", R.color.black1)
+        every { realtime.getWithIsOnTime(any(), any(), any()) } returns Triple("Scheduled", R.color.black1, false)
         viewModel = ServiceViewModelImpl(context, OccupancyViewModel(context),
             ServiceAlertViewModel(context), mockk(relaxed = true), mockk(relaxed = true),
             realtime, mockk(relaxed = true))
@@ -113,5 +117,65 @@ class ServiceViewModelImplTest : MockKTest() {
         bind(false, false)
         Assert.assertNotNull(viewModel.wheelchairIcon.value)
         Assert.assertEquals(false, viewModel.showBicycleAccessible.value)
+    }
+
+    private fun bindBadge(color: ServiceColor?, textColor: ServiceColor?) {
+        viewModel.setService("", TimetableEntry().apply {
+            frequency = 600
+            serviceColor = color
+            serviceTextColor = textColor
+        }, DateTimeZone.UTC)
+    }
+
+    @Test fun `badge uses the backend's text colour on the service colour`() {
+        bindBadge(ServiceColor(255, 255, 255), ServiceColor(0, 0, 0))
+        Assert.assertEquals(Color.WHITE, viewModel.serviceColor.value)
+        Assert.assertEquals(Color.BLACK, viewModel.serviceTextColor.value)
+    }
+
+    @Test fun `recycled rows without a text colour get white numbers again`() {
+        bindBadge(ServiceColor(255, 234, 0), ServiceColor(0, 0, 0))
+        bindBadge(ServiceColor(0, 105, 180), null)
+        Assert.assertEquals(Color.rgb(0, 105, 180), viewModel.serviceColor.value)
+        Assert.assertEquals(Color.WHITE, viewModel.serviceTextColor.value)
+    }
+
+    @Test fun `header uses the service name and badge colours before row LiveData is dispatched`() {
+        val pendingUpdates = ArrayDeque<Runnable>()
+        val executor = ArchTaskExecutor.getInstance()
+        executor.setDelegate(object : TaskExecutor() {
+            override fun executeOnDiskIO(runnable: Runnable) = runnable.run()
+            override fun postToMainThread(runnable: Runnable) {
+                pendingUpdates.addLast(runnable)
+            }
+            override fun isMainThread() = true
+        })
+
+        try {
+            val entry = TimetableEntry().apply {
+                frequency = 600
+                serviceNumber = ""
+                serviceName = "Airport Express"
+                serviceColor = ServiceColor(255, 255, 255)
+                serviceTextColor = ServiceColor(0, 0, 128)
+            }
+            java.util.concurrent.FutureTask {
+                viewModel.setService("", entry, DateTimeZone.UTC)
+            }.also { task ->
+                Thread(task).start()
+                task.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+
+            Assert.assertNull(viewModel.serviceNumber.value)
+            Assert.assertNull(viewModel.serviceColor.value)
+            val header = viewModel.toTimetableHeaderLineItem()
+            Assert.assertEquals("Airport Express", header.serviceNumber)
+            Assert.assertEquals(Color.WHITE, header.serviceColor)
+            Assert.assertEquals(Color.rgb(0, 0, 128), header.serviceTextColor)
+        } finally {
+            while (pendingUpdates.isNotEmpty()) pendingUpdates.removeFirst().run()
+            executor.setDelegate(null)
+        }
+        Assert.assertEquals("Airport Express", viewModel.serviceNumber.value)
     }
 }
