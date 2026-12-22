@@ -694,6 +694,7 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
     }
 
     private fun addButtonView(button: TripKitButton) {
+        if (button.id == ActionButtonHandler.ACTION_TAG_SHARE && getString(R.string.share_url).isBlank()) return
         val composeState = buildComposeState(button)
         if (composeState != null) {
             val composeView = ComposeView(requireContext()).apply {
@@ -819,7 +820,13 @@ class TimetableFragment : BaseTripKitPagerFragment(), View.OnClickListener {
 
 
     fun showShareDialog() {
-        viewModel.getShareUrl(getString(R.string.share_url), stop!!)
+        val shareUrl = getString(R.string.share_url)
+        if (shareUrl.isBlank()) return
+        val scheduledStop = stop ?: return
+        val visibleItems = servicesLazyListState?.layoutInfo?.visibleItemsInfo.orEmpty()
+        val visibleRows = if (visibleItems.isEmpty()) IntRange.EMPTY
+            else visibleItems.first().index..visibleItems.last().index
+        viewModel.getShareUrl(shareUrl, scheduledStop, visibleRows)
             .take(1)
             .subscribe({ url: String? ->
                 val intentPartager = Intent(Intent.ACTION_SEND)

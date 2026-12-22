@@ -64,6 +64,9 @@ open class FetchAndLoadTimetable @Inject constructor(
                 null
             }
             val cacheStart = earliestPredictedSchedule?.minus(1) ?: startTimeInSecs
+            val departuresByService = fresh.groupBy {
+                Triple(it.serviceTripId, it.serviceTime, it.endStopCode.orEmpty())
+            }
             loadTimetable(embarkationStopCodes, cacheStart).map { cached ->
                 if (includePredictions) {
                     // The legacy cache stores the schedule. Use this response's estimates for the
@@ -75,6 +78,16 @@ open class FetchAndLoadTimetable @Inject constructor(
                         predictions[PredictionKey(entry.serviceTripId, entry.stopCode, entry.startTimeInSecs)]
                             ?.let { entry.realTimeDeparture = it.realTimeDeparture }
                     }
+                }
+                cached.forEach { entry ->
+                    val candidates = departuresByService[
+                        Triple(entry.serviceTripId, entry.serviceTime, entry.endStopCode.orEmpty())
+                    ].orEmpty()
+                    // The cache may contain a row aliased to a parent stop.
+                    val source = candidates.firstOrNull {
+                        it.serviceDetailDeparture?.boardingStopCode == entry.startStopCode
+                    } ?: candidates.singleOrNull()
+                    entry.serviceDetailDeparture = source?.serviceDetailDeparture
                 }
                 cached to parentStop
             }

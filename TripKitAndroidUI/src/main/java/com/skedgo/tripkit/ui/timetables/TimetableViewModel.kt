@@ -531,6 +531,9 @@ class TimetableViewModel @Inject constructor(
     fun getShareUrl(shareUrl: String, stop: ScheduledStop) =
         createShareContent.execute(shareUrl, stop, services.map { it.service })
 
+    internal fun getShareUrl(shareUrl: String, stop: ScheduledStop, visibleRows: IntRange) =
+        createShareContent.execute(shareUrl, stop, visibleRows.mapNotNull { services.getOrNull(it)?.service })
+
     private suspend fun applyServicesUpdateSafely(nextItems: List<ServiceViewModel>) {
         servicesUpdateMutex.withLock {
             val diff = withContext(Dispatchers.Default) { services.calculateDiff(nextItems) }

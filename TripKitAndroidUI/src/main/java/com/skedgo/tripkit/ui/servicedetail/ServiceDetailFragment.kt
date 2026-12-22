@@ -19,6 +19,7 @@ import com.skedgo.tripkit.ui.core.BaseFragment
 import com.skedgo.tripkit.ui.core.addTo
 import com.skedgo.tripkit.ui.databinding.ServiceDetailFragmentBinding
 import com.skedgo.tripkit.ui.map.home.TripKitMapContributor
+import com.skedgo.tripkit.ui.model.ServiceDetailDeparture
 import com.skedgo.tripkit.ui.model.TimetableEntry
 import com.skedgo.tripkit.ui.timetables.ARG_TIMETABLE_ENTRY
 import com.skedgo.tripkit.ui.timetables.TimetableMapContributor
@@ -26,6 +27,10 @@ import io.reactivex.android.schedulers.AndroidSchedulers
 import javax.inject.Inject
 
 class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
+    private companion object {
+        const val ARG_SERVICE_DETAIL_DEPARTURE = "service_detail_departure"
+    }
+
     interface OnScheduledStopClickListener {
         fun onScheduledStopClicked(stop: ServiceStop)
     }
@@ -140,7 +145,9 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
         binding.content.occupancyList.layoutManager =
             LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
         stop = arguments?.getParcelable(ARG_STOP)
-        timetableEntry = arguments?.getParcelable(ARG_TIMETABLE_ENTRY)
+        timetableEntry = arguments?.getParcelable<TimetableEntry>(ARG_TIMETABLE_ENTRY)?.apply {
+            serviceDetailDeparture = arguments?.getParcelable<ServiceDetailDeparture>(ARG_SERVICE_DETAIL_DEPARTURE)
+        }
         val showCloseButton =
             arguments?.getBoolean(com.skedgo.tripkit.ui.timetables.ARG_SHOW_CLOSE_BUTTON, false)
                 ?: false
@@ -201,6 +208,7 @@ class ServiceDetailFragment : BaseFragment<ServiceDetailFragmentBinding>() {
             val fragment = ServiceDetailFragment()
             args.putParcelable(ARG_STOP, stop)
             args.putParcelable(ARG_TIMETABLE_ENTRY, timetableEntry)
+            args.putParcelable(ARG_SERVICE_DETAIL_DEPARTURE, timetableEntry?.serviceDetailDeparture)
             args.putBoolean(ARG_SHOW_CLOSE_BUTTON, showCloseButton)
             fragment.arguments = args
             // Set the listener in the fragment

@@ -20,6 +20,7 @@ import com.skedgo.tripkit.routing.VehicleMode
 import com.skedgo.tripkit.ui.BuildConfig
 import io.reactivex.BackpressureStrategy.BUFFER
 import io.reactivex.subjects.BehaviorSubject
+import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -109,6 +110,9 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
 
     @SerializedName("wheelchairAccessible")
     override var wheelchairAccessible: Boolean? = null
+
+    @Transient
+    internal var serviceDetailDeparture: ServiceDetailDeparture? = null
 
     @SerializedName("bicycleAccessible")
     override var bicycleAccessible: Boolean? = null
@@ -300,3 +304,11 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
         }
     }
 }
+
+@Parcelize
+internal data class ServiceDetailDeparture(
+    val wheelchairAccessible: Boolean?,
+    val boardingStopCode: String?,
+    val boardingStop: ScheduledStop?,
+    val alightingStop: ScheduledStop?
+) : Parcelable

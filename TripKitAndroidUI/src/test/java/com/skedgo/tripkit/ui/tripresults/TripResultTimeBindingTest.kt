@@ -13,8 +13,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import net.danlew.android.joda.ResourceZoneInfoProvider
 import org.joda.time.DateTime
 import org.joda.time.DateTimeZone
+import org.joda.time.tz.Provider
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,10 +34,13 @@ class TripResultTimeBindingTest {
     @get:Rule val instantTaskExecutorRule = InstantTaskExecutorRule()
     private lateinit var context: Context
     private lateinit var viewModel: TripResultViewModel
+    private lateinit var previousTimeZoneProvider: Provider
 
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
-        net.danlew.android.joda.JodaTimeAndroid.init(context)
+        previousTimeZoneProvider = DateTimeZone.getProvider()
+        // Other tests can replace the provider after JodaTimeAndroid's one-time initialization.
+        DateTimeZone.setProvider(ResourceZoneInfoProvider(context))
         mockkObject(TripKit.Companion)
         mockkObject(com.skedgo.tripkit.ui.TripKitUI.Companion)
         every { com.skedgo.tripkit.ui.TripKitUI.getInstance() } returns mockk(relaxed = true)
@@ -46,7 +51,10 @@ class TripResultTimeBindingTest {
             context.resources, mockk(relaxed = true))
     }
 
-    @After fun teardown() = unmockkAll()
+    @After fun teardown() {
+        DateTimeZone.setProvider(previousTimeZoneProvider)
+        unmockkAll()
+    }
 
     private fun trip(departure: String, query: String = "2026-09-26T06:36", zone: String = "Australia/Darwin"): Trip {
         val tz = DateTimeZone.forID(zone)

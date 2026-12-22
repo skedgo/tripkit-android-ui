@@ -36,6 +36,9 @@ class DeparturesResponse {
     @SerializedName("parentInfo")
     val parentInfo: ScheduledStop? = null
 
+    @SerializedName("parentStops")
+    private val parentStops: List<ScheduledStop>? = null
+
     /**
      * (Optional)
      */
@@ -54,14 +57,26 @@ class DeparturesResponse {
     fun processEmbarkationStopList() {
         val stops = stopList.orEmpty()
             .flatMap { listOf(it) + it.children.orEmpty() }
-            .associateBy { it.code }
+            .groupBy { it.code }
+        val boardingStops = (parentStops.orEmpty() + listOfNotNull(parentInfo))
+            .flatMap { listOf(it) + it.children.orEmpty() }
+            .groupBy { it.code }
         embarkationStopList?.forEach { servicesResponse ->
             servicesResponse.serviceList?.forEach { service ->
                 service.stopCode = servicesResponse.stopCode
+                if (service.serviceDetailDeparture == null) {
+                    service.serviceDetailDeparture = ServiceDetailDeparture(
+                        service.wheelchairAccessible,
+                        servicesResponse.stopCode,
+                        boardingStops[servicesResponse.stopCode]?.firstOrNull()
+                            ?: stops[servicesResponse.stopCode]?.firstOrNull(),
+                        stops[service.endStopCode]?.firstOrNull()
+                    )
+                }
                 service.wheelchairAccessible = combineWheelchairAccessibility(
                     service.wheelchairAccessible,
                     servicesResponse.wheelchairAccessible,
-                    stops[service.endStopCode]?.wheelchairAccessible
+                    stops[service.endStopCode]?.lastOrNull()?.wheelchairAccessible
                 )
             }
         }
