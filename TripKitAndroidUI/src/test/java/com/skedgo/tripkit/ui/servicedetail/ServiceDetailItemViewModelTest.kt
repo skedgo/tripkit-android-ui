@@ -77,4 +77,38 @@ class ServiceDetailItemViewModelTest: MockKTest() {
         assertEquals("1796871100: 1796871005", viewModel.scheduledTime.get())
         assertEquals(1_796_870_755L, original.departureSecs())
     }
+
+    @Test
+    fun `first update with only an arrival keeps the timetabled departure`() {
+        val original = ServiceStop().apply {
+            arrivalTime = 1_796_870_710
+            setDepartureSecs(1_796_870_755)
+        }
+        every { getStopTimeDisplayText.execute(any()) } answers {
+            val displayed = firstArg<ServiceStop>()
+            Observable.just("${displayed.arrivalTime}: ${displayed.departureSecs()}")
+        }
+        viewModel.setStop(context, original, _lineColor = 0, travelled = false)
+
+        viewModel.setRealTimes(StopRealTimes(1_796_871_100, null))
+
+        assertEquals("1796871100: 1796870755", viewModel.scheduledTime.get())
+    }
+
+    @Test
+    fun `setDrawable should update lineDrawable based on LineDirection`() {
+        every { ContextCompat.getDrawable(context, R.drawable.service_line_start) } returns ninePatchDrawable
+        every { ContextCompat.getDrawable(context, R.drawable.service_line_middle) } returns ninePatchDrawable
+        every { ContextCompat.getDrawable(context, R.drawable.service_line_end) } returns ninePatchDrawable
+
+        // Test each direction
+        viewModel.setDrawable(context, ServiceDetailItemViewModel.LineDirection.START)
+        assertEquals(ninePatchDrawable, viewModel.lineDrawable.get())
+
+        viewModel.setDrawable(context, ServiceDetailItemViewModel.LineDirection.MIDDLE)
+        assertEquals(ninePatchDrawable, viewModel.lineDrawable.get())
+
+        viewModel.setDrawable(context, ServiceDetailItemViewModel.LineDirection.END)
+        assertEquals(ninePatchDrawable, viewModel.lineDrawable.get())
+    }
 }

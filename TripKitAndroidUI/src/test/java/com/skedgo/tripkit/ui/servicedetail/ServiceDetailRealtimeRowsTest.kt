@@ -528,6 +528,12 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         rows(stop().apply { arrivalTime = scheduled - 60 })
         assertEquals("12:44\n12:45", row().scheduledTime.get())
     }
+    @Test fun `same arrival and departure minute displays a single time`() {
+        rows(stop().apply { arrivalTime = scheduled })
+        assertEquals("12:45", row().scheduledTime.get())
+        row().setRealTimes(StopRealTimes(scheduled + 120, scheduled + 150))
+        assertEquals("12:47", row().scheduledTime.get())
+    }
     @Test fun `late timetable and detail header use warning semantic colour`() {
         val formatter = GetRealtimeText(context, mockk(relaxed = true))
         for (minutes in listOf(4L, 6L)) {
@@ -663,6 +669,27 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         assertFalse(newest.isNullOrEmpty())
         stream.onNext(selected to snapshot(now - 600))
         assertEquals(newest, viewModel.lastUpdatedText.get())
+    }
+
+    @Test fun `newer full-service vehicle replaces older occupancy`() {
+        val stream = PublishSubject.create<Pair<TimetableEntry, ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        rows(stop())
+        fun snapshot(timestamp: Long, occupancy: String) = ServiceRealtimeUpdate(
+            selected.serviceTripId!!,
+            realtimeVehicle = vehicle().apply {
+                lastUpdateTime = timestamp
+                components = listOf(listOf(com.skedgo.tripkit.routing.ImmutableVehicleComponent.builder().occupancy(occupancy).build()))
+            }
+        )
+        val now = System.currentTimeMillis() / 1000
+        stream.onNext(selected to snapshot(now - 600, "MANY_SEATS_AVAILABLE"))
+        val olderText = viewModel.lastUpdatedText.get()
+        val olderOccupancy = viewModel.occupancyViewModel.occupancyText.get()
+        assertFalse(olderText.isNullOrEmpty())
+        stream.onNext(selected to snapshot(now - 60, "STANDING_ROOM_ONLY"))
+        assertNotEquals(olderText, viewModel.lastUpdatedText.get())
+        assertNotEquals(olderOccupancy, viewModel.occupancyViewModel.occupancyText.get())
     }
 
 }
