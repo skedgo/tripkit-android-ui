@@ -83,6 +83,8 @@ class ServiceDetailViewModel @Inject constructor(
     private var requestGeneration = 0
     private var rowsEntry: TimetableEntry? = null
     private var rowVehicles: List<RealTimeVehicle> = emptyList()
+    private var displayedVehicle: RealTimeVehicle? = null
+    private var usesStopPredictions = false
 
     private val segmentRealtimeSelection = BehaviorRelay.create<Pair<TimetableEntry, com.skedgo.tripkit.common.model.region.Region>>()
 
@@ -113,6 +115,8 @@ class ServiceDetailViewModel @Inject constructor(
         appliedServiceUpdate = null
         rowsEntry = null
         rowVehicles = emptyList()
+        displayedVehicle = null
+        usesStopPredictions = false
     }
 
     private fun updateRowPredictions() {
@@ -120,7 +124,21 @@ class ServiceDetailViewModel @Inject constructor(
         if (rowsEntry !== entry) return
         val rows = items.get().orEmpty()
         val snapshot = fullServiceUpdate
+        val cancelled = entry.isCancelled ||
+            entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.CANCELLED
         if (snapshot != null && snapshot.serviceTripID == entry.serviceTripId) {
+            val predictions = snapshot.stops.orEmpty()
+            usesStopPredictions = usesStopPredictions || predictions.any { it.stopSequence != null }
+            if (usesStopPredictions) {
+                if (cancelled) rows.forEach { it.updateRealtimeStatus(false, true) }
+                if (appliedServiceUpdate !== snapshot) {
+                    val stopRows = rows.mapNotNull { row -> row.stop?.let { row to it } }
+                    val realTimes = applyStopPredictions(stopRows.map { it.second }, predictions)
+                    stopRows.zip(realTimes).forEach { (row, times) -> row.first.setRealTimes(times) }
+                    appliedServiceUpdate = snapshot
+                }
+                return
+            }
             rows.forEach { row ->
                 row.updateRealtimeStatus(hasFullServiceRealtime(entry),
                     entry.isCancelled || entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.CANCELLED)
@@ -166,12 +184,21 @@ class ServiceDetailViewModel @Inject constructor(
         predict(entry.endStopCode, entry.endTimeInSecs, false,
             endVehicle?.arriveAtEndStopTime?.takeIf { it > 0 }
                 ?: entry.realTimeArrival.toLong().takeIf { it > 0 })
-        rows.forEach {
-            it.updateRealtimeStatus(
-                entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.IS_REAL_TIME,
-                entry.isCancelled || entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.CANCELLED
+        rows.forEach { row ->
+            val initial = row.stop?.serviceRealTimes()
+            val prediction = predictions[row]
+            row.updateRealtimeStatus(
+                if (usesStopPredictions) initial != null || prediction != null
+                else entry.realTimeStatus == com.skedgo.tripkit.common.model.realtimealert.RealTimeStatus.IS_REAL_TIME,
+                cancelled
             )
-            it.updatePrediction(predictions[it])
+            if (usesStopPredictions) {
+                val times = if (row.originalDepartureSecs > 0) StopRealTimes(initial?.arrival, prediction ?: initial?.departure)
+                else StopRealTimes(prediction ?: initial?.arrival, initial?.departure)
+                row.setRealTimes(times)
+            } else {
+                row.updatePrediction(prediction)
+            }
         }
     }
 
@@ -226,7 +253,11 @@ class ServiceDetailViewModel @Inject constructor(
                     val (text, color) = getRealtimeText.execute(selection.second, presentation, vehicle)
                     secondaryText.set(text)
                     secondaryTextColor.set(ContextCompat.getColor(context, color))
-                    updateVehicleInformation(vehicle)
+                    val previousVehicle = displayedVehicle
+                    val occupancyVehicle = if (update.service != null && vehicle != null && previousVehicle != null &&
+                        vehicle.lastUpdateTime > 0 && vehicle.lastUpdateTime < previousVehicle.lastUpdateTime
+                    ) previousVehicle else vehicle
+                    updateVehicleInformation(occupancyVehicle)
                 }, { Timber.e(it, "Error updating service detail realtime header") })
         )
     }
@@ -273,6 +304,7 @@ class ServiceDetailViewModel @Inject constructor(
     }
 
     private fun updateVehicleInformation(vehicle: RealTimeVehicle?) {
+        displayedVehicle = vehicle
         // Clear the previous service's occupancy when an update has no usable vehicle.
         occupancyViewModel.setOccupancy(vehicle ?: RealTimeVehicle(), false)
         showOccupancyInfo.set(occupancyViewModel.hasInformation())
@@ -625,6 +657,9 @@ class ServiceDetailViewModel @Inject constructor(
         val travelledBoundaryIndex = travelledBoundaryStopCode?.let { stopCode ->
             stops.indexOfFirst { (_, stop) -> stop.code == stopCode }.takeIf { it >= 0 }
         }
+        usesStopPredictions = usesStopPredictions || stops.any { (_, stop) ->
+            stop.stopSequence != null || stop.serviceRealTimes() != null
+        }
         val list = stops.mapIndexed { index, (shape, stop) ->
             serviceViewModelProvider.get().apply {
                 // A complete service response can contain a single shape with one travelled value
@@ -632,6 +667,7 @@ class ServiceDetailViewModel @Inject constructor(
                 // boundary so earlier stops remain visually travelled without trimming the list.
                 val isTravelled = travelledBoundaryIndex?.let { index < it } ?: !shape.isTravelled
                 this.setStop(context, stop, shape.serviceColor.color, isTravelled)
+                stop.serviceRealTimes()?.let(::setRealTimes)
                 this.setDrawable(context, ServiceDetailItemViewModel.LineDirection.MIDDLE)
                 this.onItemClick.observable.subscribe { stopInfo ->
                     stopInfo?.let { onItemClicked.accept(it) }

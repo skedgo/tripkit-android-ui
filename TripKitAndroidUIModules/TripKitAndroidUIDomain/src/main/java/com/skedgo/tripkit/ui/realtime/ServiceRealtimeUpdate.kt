@@ -11,4 +11,9 @@ data class ServiceRealtimeUpdate(
 )
 
 /** Explicit API estimates, in epoch seconds. Missing values remain absent. */
-data class ServiceStopPrediction(val stopCode: String, val arrival: Long? = null, val departure: Long? = null)
+data class ServiceStopPrediction(
+    val stopCode: String,
+    val arrival: Long? = null,
+    val departure: Long? = null,
+    val stopSequence: String? = null
+)

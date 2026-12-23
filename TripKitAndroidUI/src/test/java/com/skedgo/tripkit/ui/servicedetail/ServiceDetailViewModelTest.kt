@@ -525,9 +525,7 @@ class ServiceDetailViewModelTest: MockKTest() {
         val serviceItemViewModel: ServiceDetailItemViewModel = mockk(relaxed = true)
 
         every { response.shapes() } returns listOf(mockk {
-            every { stops } returns listOf(mockk {
-                every { name } returns "Stop1"
-            })
+            every { stops } returns listOf(ServiceStop().apply { name = "Stop1" })
             every { serviceColor.color } returns Color.GREEN
             every { isTravelled } returns false
         })
@@ -544,15 +542,9 @@ class ServiceDetailViewModelTest: MockKTest() {
     @Test
     fun `processResponse should mark stops before timetable stop as travelled`() {
         val response: ServiceResponse = mockk()
-        val passedStop: ServiceStop = mockk {
-            every { code } returns "passed"
-        }
-        val selectedStop: ServiceStop = mockk {
-            every { code } returns "selected"
-        }
-        val upcomingStop: ServiceStop = mockk {
-            every { code } returns "upcoming"
-        }
+        val passedStop = ServiceStop().apply { code = "passed" }
+        val selectedStop = ServiceStop().apply { code = "selected" }
+        val upcomingStop = ServiceStop().apply { code = "upcoming" }
         val passedItem: ServiceDetailItemViewModel = mockk(relaxed = true)
         val selectedItem: ServiceDetailItemViewModel = mockk(relaxed = true)
         val upcomingItem: ServiceDetailItemViewModel = mockk(relaxed = true)

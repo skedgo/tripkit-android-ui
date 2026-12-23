@@ -17,7 +17,12 @@ class ServiceRealtimeResponseAdapter : JsonDeserializer<ServiceRealtimeResponse>
             val service = value.asJsonObject
             val stops = service.getAsJsonArray("stops")?.map { stop ->
                 val item = stop.asJsonObject
-                ServiceStopPrediction(item["stopCode"].asString, item.time("arrival"), item.time("departure"))
+                ServiceStopPrediction(
+                    stopCode = item["stopCode"].asString,
+                    arrival = item.time("arrival"),
+                    departure = item.time("departure"),
+                    stopSequence = item["stopSequence"]?.takeUnless { it.isJsonNull }?.asString
+                )
             }.orEmpty()
             ServiceRealtimeUpdate(service["serviceTripID"].asString, stops,
                 service["realtimeVehicle"]?.takeUnless { it.isJsonNull }?.let { context.deserialize<RealTimeVehicle>(it, RealTimeVehicle::class.java) },

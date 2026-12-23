@@ -23,6 +23,8 @@ import com.skedgo.tripkit.ui.map.servicestop.ServiceStopMapViewModel
 import com.skedgo.tripkit.ui.map.servicestop.ServiceStopMarkerCreator
 import com.skedgo.tripkit.ui.model.StopInfo
 import com.skedgo.tripkit.ui.realtime.RealTimeChoreographerViewModel
+import com.skedgo.tripkit.ui.realtime.ServiceRealtimeUpdate
+import com.skedgo.tripkit.ui.realtime.ServiceStopPrediction
 import io.reactivex.Single
 import io.reactivex.schedulers.TestScheduler
 import io.reactivex.android.plugins.RxAndroidPlugins
@@ -526,6 +528,12 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         rows(stop().apply { arrivalTime = scheduled - 60 })
         assertEquals("12:44\n12:45", row().scheduledTime.get())
     }
+    @Test fun `same arrival and departure minute displays a single time`() {
+        rows(stop().apply { arrivalTime = scheduled })
+        assertEquals("12:45", row().scheduledTime.get())
+        row().setRealTimes(StopRealTimes(scheduled + 120, scheduled + 150))
+        assertEquals("12:47", row().scheduledTime.get())
+    }
     @Test fun `late timetable and detail header use warning semantic colour`() {
         val formatter = GetRealtimeText(context, mockk(relaxed = true))
         for (minutes in listOf(4L, 6L)) {
@@ -621,6 +629,67 @@ class ServiceDetailRealtimeRowsTest : MockKTest() {
         assertEquals("12:56", row(1).scheduledTime.get())
         assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.tripKitWarning), row(1).scheduledTimeTextColor.get())
         assertTrue(viewModel.secondaryText.get().orEmpty().startsWith("6 mins late"))
+    }
+
+    @Test fun `initial service estimates and two keyed snapshots keep each loop visit independent`() {
+        val first = stop().apply { stopSequence = "1" }
+        val second = stop(time = scheduled + 600).apply {
+            stopSequence = "17"
+            arrivalTime = scheduled + 540
+            realTimeArrival = scheduled + 660
+            realTimeDeparture = scheduled + 720
+        }
+        val downstream = stop("next", scheduled + 900).apply { stopSequence = "18" }
+        rows(first, second, downstream)
+        assertEquals("12:45", row().scheduledTime.get())
+        assertEquals("12:56\n12:57", row(1).scheduledTime.get())
+        assertEquals("13:00", row(2).scheduledTime.get())
+        val stream = PublishSubject.create<Pair<TimetableEntry, ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        stream.onNext(selected to ServiceRealtimeUpdate(selected.serviceTripId!!,
+            listOf(ServiceStopPrediction("209592", departure = scheduled + 780, stopSequence = "17"))))
+        stream.onNext(selected to ServiceRealtimeUpdate(selected.serviceTripId!!,
+            listOf(ServiceStopPrediction("209592", arrival = scheduled + 720, stopSequence = "17"))))
+        assertEquals("12:45", row().scheduledTime.get())
+        assertEquals("12:57\n12:58", row(1).scheduledTime.get())
+        assertEquals("13:00", row(2).scheduledTime.get())
+    }
+
+    @Test fun `older full-service vehicle does not replace newer occupancy`() {
+        val stream = PublishSubject.create<Pair<TimetableEntry, ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        rows(stop())
+        fun snapshot(timestamp: Long) = ServiceRealtimeUpdate(
+            selected.serviceTripId!!,
+            realtimeVehicle = vehicle().apply { lastUpdateTime = timestamp }
+        )
+        val now = System.currentTimeMillis() / 1000
+        stream.onNext(selected to snapshot(now - 60))
+        val newest = viewModel.lastUpdatedText.get()
+        assertFalse(newest.isNullOrEmpty())
+        stream.onNext(selected to snapshot(now - 600))
+        assertEquals(newest, viewModel.lastUpdatedText.get())
+    }
+
+    @Test fun `newer full-service vehicle replaces older occupancy`() {
+        val stream = PublishSubject.create<Pair<TimetableEntry, ServiceRealtimeUpdate>>()
+        viewModel.bindFullServiceRealtime(stream)
+        rows(stop())
+        fun snapshot(timestamp: Long, occupancy: String) = ServiceRealtimeUpdate(
+            selected.serviceTripId!!,
+            realtimeVehicle = vehicle().apply {
+                lastUpdateTime = timestamp
+                components = listOf(listOf(com.skedgo.tripkit.routing.ImmutableVehicleComponent.builder().occupancy(occupancy).build()))
+            }
+        )
+        val now = System.currentTimeMillis() / 1000
+        stream.onNext(selected to snapshot(now - 600, "MANY_SEATS_AVAILABLE"))
+        val olderText = viewModel.lastUpdatedText.get()
+        val olderOccupancy = viewModel.occupancyViewModel.occupancyText.get()
+        assertFalse(olderText.isNullOrEmpty())
+        stream.onNext(selected to snapshot(now - 60, "STANDING_ROOM_ONLY"))
+        assertNotEquals(olderText, viewModel.lastUpdatedText.get())
+        assertNotEquals(olderOccupancy, viewModel.occupancyViewModel.occupancyText.get())
     }
 
 }

@@ -60,6 +60,12 @@ class ServiceDetailItemViewModel @Inject constructor(val getStopTimeDisplayText:
             if (originalDepartureSecs > 0) prediction ?: originalDepartureSecs else null
         )
     }
+    internal fun setRealTimes(times: StopRealTimes?) {
+        if (times == null || (times.arrival == null && times.departure == null)) return
+        realtimeAvailable = true
+        updateTimes(times.arrival ?: effectiveArrivalSecs, times.departure ?: effectiveDepartureSecs)
+    }
+
     internal fun updateTimes(arrival: Long?, departure: Long?) {
         effectiveArrivalSecs = arrival
         effectiveDepartureSecs = departure
