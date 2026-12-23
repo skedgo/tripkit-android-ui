@@ -35,6 +35,7 @@ class CursorToServiceConverter @Inject constructor(private val gson: Gson) :
             serviceColorGreen,
             serviceColorBlue
         )
+        service.serviceTextColor = serviceTextColor
         service.operator = serviceOperator
         service.realTimeStatus = realTimeStatus
         val realTimeDeparture = cursor.getColumnIndex("realTimeDeparture")
@@ -116,6 +117,11 @@ class CursorToServiceConverter @Inject constructor(private val gson: Gson) :
     val serviceColorBlue: Int
         get() = mCursor.getInt(mServiceColumnIndices.serviceColorBlueIndex)
 
+    val serviceTextColor: ServiceColor?
+        get() = mServiceColumnIndices.serviceTextColorIndex
+            .takeIf { it != -1 && !mCursor.isNull(it) }
+            ?.let { ServiceColor.fromColor(mCursor.getInt(it)) }
+
     val realTimeStatus: RealTimeStatus?
         get() = RealTimeStatus.from(mCursor.getString(mServiceColumnIndices.realTimeStatusIndex))
 
@@ -173,6 +179,7 @@ class CursorToServiceConverter @Inject constructor(private val gson: Gson) :
         var serviceColorRedIndex: Int = -1
         var serviceColorBlueIndex: Int = -1
         var serviceColorGreenIndex: Int = -1
+        var serviceTextColorIndex: Int = -1
         var realTimeStatusIndex: Int = -1
         var favouriteIndex: Int = -1
         var hasAlertsIndex: Int = -1
@@ -208,6 +215,7 @@ class CursorToServiceConverter @Inject constructor(private val gson: Gson) :
             serviceColorRedIndex = cursor.getColumnIndex(DbFields.SERVICE_COLOR_RED.name)
             serviceColorBlueIndex = cursor.getColumnIndex(DbFields.SERVICE_COLOR_BLUE.name)
             serviceColorGreenIndex = cursor.getColumnIndex(DbFields.SERVICE_COLOR_GREEN.name)
+            serviceTextColorIndex = cursor.getColumnIndex(DbFields.SERVICE_TEXT_COLOR.name)
             realTimeStatusIndex = cursor.getColumnIndex(DbFields.REAL_TIME_STATUS.name)
             favouriteIndex = cursor.getColumnIndex(DbFields.FAVOURITE.name)
             hasAlertsIndex = cursor.getColumnIndex(DbFields.HAS_ALERTS.name)

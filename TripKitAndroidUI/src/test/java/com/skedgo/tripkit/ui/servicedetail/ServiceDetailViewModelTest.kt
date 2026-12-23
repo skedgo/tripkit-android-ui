@@ -5,24 +5,24 @@ import android.content.SharedPreferences
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import android.graphics.Color
 import android.graphics.drawable.Drawable
-import com.google.gson.Gson
 import androidx.core.content.ContextCompat
+import com.google.gson.Gson
 import com.skedgo.TripKit
 import com.skedgo.tripkit.ServiceResponse
 import com.skedgo.tripkit.common.model.region.Region
 import com.skedgo.tripkit.common.model.stop.ScheduledStop
 import com.skedgo.tripkit.common.model.stop.ServiceStop
 import com.skedgo.tripkit.data.regions.RegionService
+import com.skedgo.tripkit.routing.TripSegment
+import com.skedgo.tripkit.common.model.location.Location
 import com.skedgo.tripkit.routing.ModeInfo
 import com.skedgo.tripkit.routing.RealTimeVehicle
 import com.skedgo.tripkit.routing.ServiceColor
 import com.skedgo.tripkit.servicedetail.ServiceDetailRepository
 import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.base.MockKTest
+import com.skedgo.tripkit.ui.model.DeparturesResponse
 import com.skedgo.tripkit.ui.model.TimetableEntry
-import com.skedgo.tripkit.ui.realtime.RealTimeChoreographer
-import com.skedgo.tripkit.ui.realtime.ServiceRealTime
-import com.skedgo.tripkit.ui.realtime.StopPrediction
 import com.skedgo.tripkit.ui.timetables.GetRealtimeText
 import com.skedgo.tripkit.ui.timetables.GetServiceTertiaryText
 import com.skedgo.tripkit.ui.trip.details.viewmodel.OccupancyViewModel
@@ -58,7 +58,6 @@ class ServiceDetailViewModelTest: MockKTest() {
     private val serviceViewModelProvider: Provider<ServiceDetailItemViewModel> = mockk()
     private val getServiceTertiaryText: GetServiceTertiaryText = mockk()
     private val getRealtimeText: GetRealtimeText = mockk()
-    private val realTimeChoreographer: RealTimeChoreographer = mockk()
 
     private val stop: ScheduledStop = mockk()
     private val entry: TimetableEntry = mockk()
@@ -90,6 +89,7 @@ class ServiceDetailViewModelTest: MockKTest() {
             serviceDetailRepository.getService(any<List<String>>(), any(), any(), any(), any(), any(), any(), any())
         } returns Observable.just(mockk(relaxed = true))
 
+        every { getRealtimeText.execute(any(), any(), any()) } returns Pair("Scheduled", R.color.black1)
         viewModel = ServiceDetailViewModel(
             context,
             regionService,
@@ -97,8 +97,7 @@ class ServiceDetailViewModelTest: MockKTest() {
             occupancyViewModel,
             serviceViewModelProvider,
             getServiceTertiaryText,
-            getRealtimeText,
-            realTimeChoreographer
+            getRealtimeText
         )
     }
 
@@ -141,6 +140,291 @@ class ServiceDetailViewModelTest: MockKTest() {
         assertNull(viewModel.wheelchairIcon.get())
         assertFalse(viewModel.showBicycleAccessible.value == true)
         assertFalse(viewModel.showExpandableMenu.get())
+    }
+
+    private fun serviceDetailEntry(): TimetableEntry {
+        val region: Region = mockk()
+        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
+        every { region.name } returns "AU_ACT_Canberra"
+        every { region.getURLs() } returns arrayListOf("https://api.example.com/")
+        every { region.timezone } returns "UTC"
+        every { getRealtimeText.execute(DateTimeZone.UTC, any(), null) } returns Pair("Scheduled", R.color.black1)
+        every { context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility) } returns true
+        return TimetableEntry().apply {
+            serviceName = "Bus Service"
+            serviceDirection = serviceName
+        }
+    }
+
+    @Test
+    fun `configured service detail shows known wheelchair status with either preference value`() {
+        val service = serviceDetailEntry()
+        for (information in listOf(false, true)) {
+            wheelchairInformation = information
+            service.wheelchairAccessible = true
+            viewModel.setup(stop, service)
+            assertTrue(viewModel.showWheelchairAccessible.get())
+            assertEquals("Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+
+            service.wheelchairAccessible = false
+            viewModel.setup(stop, service)
+            assertTrue(viewModel.showWheelchairAccessible.get())
+            assertEquals("Not Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+
+            service.wheelchairAccessible = null
+            viewModel.setup(stop, service)
+            assertFalse(viewModel.showWheelchairAccessible.get())
+            assertNull(viewModel.wheelchairIcon.get())
+        }
+    }
+
+    @Test
+    fun `configured service detail shows confirmed bike racks alongside wheelchair status regardless of modes`() {
+        val service = serviceDetailEntry().apply { wheelchairAccessible = true }
+        wheelchairInformation = false
+        for (modes in listOf(
+            mapOf("cy_bic" to false),
+            mapOf("cy_bic" to true),
+            mapOf("cy_bic" to false, "me_mic_e-sco" to true)
+        )) {
+            every { preferences.all } returns modes
+            every { preferences.getBoolean("cy_bic", any()) } returns modes.getValue("cy_bic")
+            service.bicycleAccessible = true
+            viewModel.setup(stop, service)
+            assertTrue(viewModel.showBicycleAccessible.value == true)
+            assertTrue(viewModel.showWheelchairAccessible.get())
+            assertTrue(viewModel.showExpandableMenu.get())
+
+            for (status in listOf(false, null)) {
+                service.bicycleAccessible = status
+                viewModel.setup(stop, service)
+                assertFalse(viewModel.showBicycleAccessible.value == true)
+            }
+        }
+        verify(exactly = 0) { context.getSharedPreferences(any(), any()) }
+    }
+
+    private fun mappedDeparture(
+        service: Boolean?,
+        wrapper: Boolean?,
+        boarding: Boolean?,
+        alighting: Boolean? = null,
+        boardingFromParent: Boolean = false
+    ): TimetableEntry {
+        serviceDetailEntry()
+        val stopJson = """{"code":"start","wheelchairAccessible":$boarding}"""
+        val stopRecords = if (boardingFromParent) {
+            """"parentStops":[{"code":"parent","children":[$stopJson]}],"stops":["""
+        } else {
+            """"stops":[$stopJson,"""
+        }
+        return Gson().fromJson(
+            """
+            {
+              "embarkationStops": [{
+                "stopCode":"start",
+                "wheelchairAccessible":$wrapper,
+                "services":[{
+                  "serviceTripID":"trip",
+                  "serviceName":"Bus Service",
+                  "serviceDirection":"Bus Service",
+                  "wheelchairAccessible":$service,
+                  "endStopCode":"end"
+                }]
+              }],
+              $stopRecords{"code":"end","wheelchairAccessible":$alighting}]
+            }
+            """.trimIndent(),
+            DeparturesResponse::class.java
+        ).apply { processEmbarkationStopList() }.serviceList!!.single().apply {
+            if (alighting != null) pairIdentifier = "start-end"
+        }
+    }
+
+    @Test
+    fun `configured header reads the actual boarding and alighting stops instead of the wrapper`() {
+        val cases = listOf(
+            mappedDeparture(true, null, false) to "Not Wheelchair Accessible",
+            mappedDeparture(null, true, null) to null,
+            mappedDeparture(true, null, true, false) to "Not Wheelchair Accessible",
+            mappedDeparture(null, false, true) to "Wheelchair Accessible",
+            mappedDeparture(true, null, false, boardingFromParent = true) to "Not Wheelchair Accessible"
+        )
+        for ((entry, expected) in cases) {
+            viewModel.setup(stop, entry)
+            assertEquals(expected, viewModel.wheelchairAccessibleText.get())
+        }
+    }
+
+    @Test
+    fun `loaded shape replaces departure wheelchair and rack data in the configured header`() {
+        val updates = io.reactivex.subjects.PublishSubject.create<ServiceResponse>()
+        every {
+            serviceDetailRepository.getService(any<List<String>>(), any(), any(), any(), any(), any(), any(), any())
+        } returns updates
+        wheelchairInformation = false
+        bikeVisible = false
+        val entry = mappedDeparture(true, null, null).apply { bicycleAccessible = true }
+        viewModel.setup(stop, entry)
+        assertEquals("Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+        assertEquals(true, viewModel.showBicycleAccessible.value)
+
+        fun emitShape(flags: String) {
+            updates.onNext(Gson().fromJson(
+                """{"shapes":[{"serviceTripID":"trip","encodedWaypoints":"path"$flags}]}""",
+                ServiceResponse::class.java
+            ))
+        }
+
+        emitShape("")
+        assertNull(viewModel.wheelchairAccessibleText.get())
+        assertEquals(false, viewModel.showBicycleAccessible.value)
+
+        emitShape(""","wheelchairAccessible":false,"bicycleAccessible":true""")
+        assertEquals("Not Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+        assertEquals(true, viewModel.showBicycleAccessible.value)
+
+        emitShape(""","wheelchairAccessible":true,"bicycleAccessible":false""")
+        assertEquals("Wheelchair Accessible", viewModel.wheelchairAccessibleText.get())
+        assertEquals(false, viewModel.showBicycleAccessible.value)
+    }
+
+    @Test
+    fun `unconfigured standalone service detail still filters by preferences`() {
+        val service = serviceDetailEntry().apply {
+            wheelchairAccessible = true
+            bicycleAccessible = true
+        }
+        every { context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility) } returns false
+        wheelchairInformation = false
+        bikeVisible = false
+
+        viewModel.setup(stop, service)
+
+        assertFalse(viewModel.showWheelchairAccessible.get())
+        assertFalse(viewModel.showBicycleAccessible.value == true)
+    }
+
+    @Test
+    fun `shared setup outside standalone service detail still filters by preferences in configured apps`() {
+        every { context.resources.getBoolean(R.bool.trip_kit_show_known_service_accessibility) } returns true
+        wheelchairInformation = false
+        bikeVisible = false
+
+        setupAccessibility(true, true)
+
+        assertFalse(viewModel.showWheelchairAccessible.get())
+        assertFalse(viewModel.showBicycleAccessible.value == true)
+    }
+
+    @Test
+    fun `preview retains supplied service name when optional direction is absent or blank`() {
+        val region = mockk<Region>()
+        every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
+        every { region.getURLs() } returns arrayListOf("https://api.example.test/")
+        every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
+        for (direction in listOf(null, "", "   ", "City Circular Quay")) {
+            viewModel.setup(TripSegment().apply {
+                from = Location(-33.89, 151.27)
+                serviceTripId = "333-service"
+                serviceNumber = "333"
+                serviceName = "North Bondi to City Circular Quay via Bondi Junction"
+                serviceDirection = direction
+            })
+            assertEquals("direction=$direction",
+                if (direction == "City Circular Quay") "City Circular Quay"
+                else "North Bondi to City Circular Quay via Bondi Junction",
+                viewModel.stationName.get())
+            assertEquals("333", viewModel.serviceNumber.get())
+        }
+    }
+
+    @Test
+    fun `timetable service retains supplied name without a direction`() {
+        val region = mockk<Region>()
+        every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
+        every { region.getURLs() } returns arrayListOf("https://api.example.test/")
+        every { region.timezone } returns "UTC"
+        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
+        every { getRealtimeText.execute(any(), any(), any()) } returns Pair("Scheduled", R.color.black1)
+        for (direction in listOf(null, "", "   ", "Town Hall")) {
+            viewModel.setup(stop, TimetableEntry().apply {
+                serviceTripId = "333-service"
+                serviceName = "Bondi Beach to City"
+                serviceDirection = direction
+                serviceNumber = "333"
+            })
+            assertEquals(if (direction == "Town Hall") "Town Hall" else "Bondi Beach to City",
+                viewModel.stationName.get())
+        }
+    }
+
+    @Test
+    fun `standalone title prefixes the platform and keeps only an enabled operator in the caption`() {
+        val region = mockk<Region>()
+        every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
+        every { region.getURLs() } returns arrayListOf("https://api.example.test/")
+        every { regionService.getRegionByLocationAsync(stop) } returns Observable.just(region)
+        val configs = tripKit.configs()
+        every { configs.showOperatorNames() } returns false
+        every { getServiceTertiaryText.execute(any()) } returns "Platform 3 • Newcastle"
+
+        val departure = TimetableEntry().apply {
+            serviceTripId = "T9-service"
+            serviceName = "Northern Line"
+            serviceDirection = "Central"
+            operator = "Sydney Trains"
+            startPlatform = "1"
+            startStopShortName = "2"
+        }
+
+        viewModel.setup(stop, departure)
+        assertEquals("1 ⋅ Central", viewModel.stationName.get())
+        assertEquals(null, viewModel.tertiaryText.get())
+
+        departure.apply {
+            startPlatform = "Platform 3"
+            serviceDirection = "Newcastle"
+            serviceName = null
+        }
+        every { configs.showOperatorNames() } returns true
+        viewModel.setup(stop, departure)
+        assertEquals("Platform 3 ⋅ Newcastle", viewModel.stationName.get())
+        assertEquals("Sydney Trains", viewModel.tertiaryText.get())
+
+        departure.apply {
+            startPlatform = " "
+            serviceDirection = "Central"
+            serviceName = "Northern Line"
+        }
+        viewModel.setup(stop, departure)
+        assertEquals("2 ⋅ Central", viewModel.stationName.get())
+        assertEquals("Sydney Trains", viewModel.tertiaryText.get())
+
+        every { configs.showOperatorNames() } returns false
+        departure.startStopShortName = null
+        viewModel.setup(stop, departure)
+        assertEquals("Central", viewModel.stationName.get())
+        assertEquals(null, viewModel.tertiaryText.get())
+    }
+
+    @Test
+    fun `preview does not invent a title when neither service name nor direction is supplied`() {
+        val region = mockk<Region>()
+        every { region.name } returns "AU_NSW_Sydney"
+        every { region.timezone } returns "UTC"
+        every { region.getURLs() } returns arrayListOf("https://api.example.test/")
+        every { regionService.getRegionByLocationAsync(any()) } returns Observable.just(region)
+        viewModel.setup(TripSegment().apply {
+            from = Location(-33.89, 151.27)
+            serviceTripId = "333-service"
+            serviceNumber = "333"
+        })
+        assertNull(viewModel.stationName.get())
+        assertEquals("333", viewModel.serviceNumber.get())
     }
 
     @Test
@@ -206,7 +490,13 @@ class ServiceDetailViewModelTest: MockKTest() {
             )
         } returns Observable.just(mockk(relaxed = true))
 
+        every { context.getString(R.string.service_share_host) } returns "https://www.choosehowyoumove.co.uk"
+
         viewModel.setup(stop, timetableEntry)
+        assertEquals(
+            "https://www.choosehowyoumove.co.uk/service/GB_ENG_Leicester/lecdpmtw/service-trip-id",
+            viewModel.serviceShareUrl.value
+        )
 
         verify(exactly = 1) {
             getRealtimeText.execute(
@@ -235,9 +525,7 @@ class ServiceDetailViewModelTest: MockKTest() {
         val serviceItemViewModel: ServiceDetailItemViewModel = mockk(relaxed = true)
 
         every { response.shapes() } returns listOf(mockk {
-            every { stops } returns listOf(mockk {
-                every { name } returns "Stop1"
-            })
+            every { stops } returns listOf(ServiceStop().apply { name = "Stop1" })
             every { serviceColor.color } returns Color.GREEN
             every { isTravelled } returns false
         })
@@ -254,15 +542,9 @@ class ServiceDetailViewModelTest: MockKTest() {
     @Test
     fun `processResponse should mark stops before timetable stop as travelled`() {
         val response: ServiceResponse = mockk()
-        val passedStop: ServiceStop = mockk {
-            every { code } returns "passed"
-        }
-        val selectedStop: ServiceStop = mockk {
-            every { code } returns "selected"
-        }
-        val upcomingStop: ServiceStop = mockk {
-            every { code } returns "upcoming"
-        }
+        val passedStop = ServiceStop().apply { code = "passed" }
+        val selectedStop = ServiceStop().apply { code = "selected" }
+        val upcomingStop = ServiceStop().apply { code = "upcoming" }
         val passedItem: ServiceDetailItemViewModel = mockk(relaxed = true)
         val selectedItem: ServiceDetailItemViewModel = mockk(relaxed = true)
         val upcomingItem: ServiceDetailItemViewModel = mockk(relaxed = true)
@@ -283,145 +565,5 @@ class ServiceDetailViewModelTest: MockKTest() {
         verify { passedItem.setStop(context, passedStop, Color.GREEN, true) }
         verify { selectedItem.setStop(context, selectedStop, Color.GREEN, false) }
         verify { upcomingItem.setStop(context, upcomingStop, Color.GREEN, false) }
-    }
-
-    private fun setupService(
-        realTimeStatus: String,
-        stop: ServiceStop,
-        item: ServiceDetailItemViewModel,
-        vehicle: RealTimeVehicle? = null
-    ) = setupService(realTimeStatus, listOf(stop), listOf(item), vehicle)
-
-    private fun setupService(
-        realTimeStatus: String,
-        serviceStops: List<ServiceStop>,
-        items: List<ServiceDetailItemViewModel>,
-        vehicle: RealTimeVehicle? = null
-    ) {
-        val response: ServiceResponse = mockk()
-        every { response.realTimeStatus() } returns realTimeStatus
-        every { response.shapes() } returns listOf(mockk {
-            every { stops } returns serviceStops
-            every { serviceColor.color } returns Color.GREEN
-            every { isTravelled } returns false
-        })
-        every { serviceViewModelProvider.get() } returnsMany items
-        every {
-            serviceDetailRepository.getService(any<String>(), any<String>(), any(), any(), any(), any(), any())
-        } returns Observable.just(response)
-
-        viewModel.setup(
-            region = "AU_NT_Darwin", serviceId = "863918122_B033", serviceName = null,
-            serviceNumber = null, serviceColor = null, operator = "CDC Northern Territory",
-            startStopCode = null, endStopCode = null, embarkation = 0,
-            realTimeVehicle = vehicle, wheelchairAccessible = null, bicycleAccessible = null
-        )
-    }
-
-    private fun vehicle(lastUpdate: Long): RealTimeVehicle = mockk(relaxed = true) {
-        every { lastUpdateTime } returns lastUpdate
-    }
-
-    private fun pollVehicle(current: RealTimeVehicle, polled: RealTimeVehicle) {
-        val stop = ServiceStop().apply { code = "046" }
-        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
-        every { item.stop } returns stop
-        every {
-            realTimeChoreographer.getServiceRealTimeResults(any(), any(), any())
-        } returns Observable.just(ServiceRealTime(polled, emptyList()))
-        setupService("IS_REAL_TIME", stop, item, current)
-
-        viewModel.realTimeUpdates().test().dispose()
-    }
-
-    @Test
-    fun `real-time updates show the whole-service vehicle when it is newer`() {
-        val current = vehicle(lastUpdate = 1_796_796_600)
-        val polled = vehicle(lastUpdate = 1_796_796_650)
-
-        pollVehicle(current, polled)
-
-        verify { occupancyViewModel.setOccupancy(polled, false) }
-    }
-
-    @Test
-    fun `real-time updates keep the vehicle the screen has when it is newer`() {
-        val current = vehicle(lastUpdate = 1_796_796_700)
-        val polled = vehicle(lastUpdate = 1_796_796_650)
-
-        pollVehicle(current, polled)
-
-        verify(exactly = 0) { occupancyViewModel.setOccupancy(polled, any()) }
-    }
-
-    @Test
-    fun `real-time updates show whole-service predictions in the rows`() {
-        val stop = ServiceStop().apply {
-            code = "046"
-            stopSequence = "17"
-            arrivalTime = 1_796_796_780
-            setDepartureSecs(1_796_796_780)
-        }
-        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
-        every { item.stop } returns stop
-        every {
-            realTimeChoreographer.getServiceRealTimeResults(
-                "AU_NT_Darwin", "863918122_B033", "CDC Northern Territory"
-            )
-        } returns Observable.just(
-            ServiceRealTime(null, listOf(StopPrediction("046", "17", 1_796_796_751, 1_796_796_769)))
-        )
-        setupService("IS_REAL_TIME", stop, item)
-
-        viewModel.realTimeUpdates().test().dispose()
-
-        verify { item.setRealTimes(context, StopRealTimes(1_796_796_751, 1_796_796_769)) }
-    }
-
-    @Test
-    fun `setup shows the real-time stop times of service json before the first poll`() {
-        val stop = ServiceStop().apply {
-            code = "2000448"
-            stopSequence = "7"
-            arrivalTime = 1_796_870_710
-            setDepartureSecs(1_796_870_755)
-            realTimeArrival = 1_796_870_960
-            realTimeDeparture = 1_796_871_005
-        }
-        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
-        every { item.stop } returns stop
-        setupService("IS_REAL_TIME", stop, item)
-
-        verify { item.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
-        verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
-    }
-
-    @Test
-    fun `a stop without real-time in service json keeps its timetable`() {
-        // Sydney light rail L2 captured from beta, about four minutes late, without the real-time
-        // of its last stop, Circular Quay. The server projects delays, so it isn't shifted here.
-        val stops = javaClass.getResourceAsStream("/service-sydney-lightrail-realTimeStops.json")!!
-            .bufferedReader().use { Gson().fromJson(it.readText(), ServiceResponse::class.java) }
-            .shapes().flatMap { it.stops.orEmpty() }
-        stops.last().realTimeArrival = null
-        val items = stops.map { stop ->
-            mockk<ServiceDetailItemViewModel>(relaxed = true).also { every { it.stop } returns stop }
-        }
-        setupService("IS_REAL_TIME", stops, items)
-
-        verify { items[6].setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005)) }
-        verify(exactly = 0) { items.last().setRealTimes(any(), isNull(inverse = true)) }
-    }
-
-    @Test
-    fun `real-time updates skip services without real-time`() {
-        val stop = ServiceStop().apply { code = "046" }
-        val item: ServiceDetailItemViewModel = mockk(relaxed = true)
-        every { item.stop } returns stop
-        setupService("INCAPABLE", stop, item)
-
-        viewModel.realTimeUpdates().test().dispose()
-
-        verify(exactly = 0) { realTimeChoreographer.getServiceRealTimeResults(any(), any(), any()) }
     }
 }

@@ -14,6 +14,12 @@ open class RealTimeChoreographer @Inject constructor(
     private val realTimeRepository: RealTimeRepository
 ) {
 
+    /** Poll the full service once for both its stop estimates and map vehicle information. */
+    open fun getServiceResults(region: Region, service: IRealTimeElement): Observable<ServiceRealtimeUpdate> =
+        realTimeRepository.getServiceUpdates(region.name!!, service).toObservable()
+            .onErrorResumeNext(Observable.empty<ServiceRealtimeUpdate>())
+            .repeatWhen { it.delay(UPDATE_INTERVAL, TimeUnit.MILLISECONDS) }
+
     open fun getRealTimeResults(
         region: Region,
         elements: List<IRealTimeElement>
@@ -37,15 +43,6 @@ open class RealTimeChoreographer @Inject constructor(
         realTimeRepository.getMapUpdates(region.name!!, cleanSegments(elements))
             .toObservable()
             .onErrorResumeNext(Observable.empty<List<RealTimeVehicle>>())
-            .repeatWhen { observable -> observable.delay(UPDATE_INTERVAL, TimeUnit.MILLISECONDS) }
-
-    /** Polls the vehicle and predictions for every stop of a service, at the timetable's cadence. */
-    open fun getServiceRealTimeResults(
-        region: String, serviceTripId: String, operator: String?
-    ): Observable<ServiceRealTime> =
-        realTimeRepository.getServiceUpdates(region, serviceTripId, operator)
-            .toObservable()
-            .onErrorResumeNext(Observable.empty<ServiceRealTime>())
             .repeatWhen { observable -> observable.delay(UPDATE_INTERVAL, TimeUnit.MILLISECONDS) }
 
     private fun cleanSegments(elements: List<IRealTimeElement?>?): List<IRealTimeElement> {

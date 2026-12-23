@@ -29,6 +29,7 @@ import com.skedgo.tripkit.ui.controller.locationsearchcontroller.TKUILocationSea
 import com.skedgo.tripkit.ui.controller.utils.LocationField
 import com.skedgo.tripkit.ui.core.BaseFragment
 import com.skedgo.tripkit.ui.core.addTo
+import com.skedgo.tripkit.ui.core.permissions.foregroundLocationPermission
 import com.skedgo.tripkit.ui.databinding.FragmentTkuiRouteComposeBinding
 import com.skedgo.tripkit.ui.search.FixedSuggestions
 import com.skedgo.tripkit.ui.utils.showConfirmationPopUpDialog
@@ -292,7 +293,7 @@ class TKUIRouteFragment : BaseFragment<FragmentTkuiRouteComposeBinding>() {
         }
 
         if (ExcuseMe.couldYouGive(this)
-                .permissionFor(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                .permissionFor(requireContext().foregroundLocationPermission())
         ) {
             currentGeoPointAsLocation.value
                 .observeOn(AndroidSchedulers.mainThread())

@@ -50,6 +50,7 @@ import com.skedgo.tripkit.ui.R
 import com.skedgo.tripkit.ui.TripKitUI
 import com.skedgo.tripkit.ui.core.addTo
 import com.skedgo.tripkit.ui.core.module.HomeMapFragmentModule
+import com.skedgo.tripkit.ui.core.permissions.foregroundLocationPermission
 import com.skedgo.tripkit.ui.data.toLocation
 import com.skedgo.tripkit.ui.map.CarParkPOILocation
 import com.skedgo.tripkit.ui.map.FacilityPOILocation
@@ -531,6 +532,8 @@ class TripKitMapFragment : LocationEnhancedMapFragment(), OnInfoWindowClickListe
     }
 
     override fun onDestroyView() {
+        markersDisposable?.dispose()
+        markersDisposable = null
         infoWindowHandler.removeCallbacksAndMessages(null)
         markerHideCallbacks.clear()
         super.onDestroyView()
@@ -1002,9 +1005,10 @@ class TripKitMapFragment : LocationEnhancedMapFragment(), OnInfoWindowClickListe
             return
         }
 
+        val permission = requireContext().foregroundLocationPermission()
         ExcuseMe.couldYouGive(this)
-            .permissionFor(android.Manifest.permission.ACCESS_FINE_LOCATION) {
-                if (it.granted.contains(android.Manifest.permission.ACCESS_FINE_LOCATION)) {
+            .permissionFor(permission) {
+                if (permission in it.granted) {
                     map?.isMyLocationEnabled = true
                     viewModel.goToMyLocation()
                 }
@@ -1273,6 +1277,10 @@ class TripKitMapFragment : LocationEnhancedMapFragment(), OnInfoWindowClickListe
             }
             loadMarkers()
         } else {
+            // Cancel the cold diff/render chain as well as gating late main-thread emissions.
+            // Home re-subscribes with the latest replayed viewport when markers are restored.
+            markersDisposable?.dispose()
+            markersDisposable = null
             if (fromTripList) {
                 tripLocationMarkers?.clear()
                 poiMarkers?.clear()

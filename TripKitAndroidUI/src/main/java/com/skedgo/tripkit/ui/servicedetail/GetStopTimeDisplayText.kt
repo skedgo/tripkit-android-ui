@@ -15,24 +15,19 @@ open class GetStopTimeDisplayText @Inject constructor(
     val printTime: PrintTime
 ) {
 
-    open fun execute(stop: ServiceStop): Observable<String> =
-        Observable.fromCallable { stop.displayTime }
-            .flatMap { execute(stop, it) }
-
-    /** Prints [timeInMillis] in the time zone of the region that [stop] is in. */
-    open fun execute(stop: ServiceStop, timeInMillis: Long): Observable<String> {
-        return Observable
-            .just(timeInMillis)
-            .let {
-                Observable.combineLatest(it,
-                    regionService.getRegionByLocationAsync(stop),
-                    BiFunction
-                    { time: Long, region: Region -> time to region })
-            }
-            .flatMap { (time, region) ->
-                printTime.execute(DateTime(time, DateTimeZone.forID(region.timezone)))
-                    .toObservable()
-            }
-
+    open fun execute(stop: ServiceStop): Observable<String> {
+        return regionService.getRegionByLocationAsync(stop).flatMap { region ->
+            val zone = DateTimeZone.forID(region.timezone)
+            fun format(seconds: Long): Observable<String> = if (seconds <= 0) Observable.just("")
+                else printTime.execute(DateTime(seconds * 1000, zone)).toObservable()
+            Observable.combineLatest(format(stop.arrivalTime), format(stop.departureSecs()),
+                BiFunction { arrival: String, departure: String ->
+                    when {
+                        arrival.isEmpty() || arrival == departure -> departure
+                        departure.isEmpty() -> arrival
+                        else -> "$arrival\n$departure"
+                    }
+                })
+        }
     }
 }

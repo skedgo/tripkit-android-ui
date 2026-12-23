@@ -60,6 +60,7 @@ import com.skedgo.tripkit.ui.utils.getSegmentIconObservable
 import com.squareup.otto.Bus
 import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers.mainThread
+import io.reactivex.disposables.SerialDisposable
 import io.reactivex.subjects.PublishSubject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +169,34 @@ class TripSegmentsViewModel @Inject internal constructor(
                 )
         )
     }
+
+    val composeItemBinding: ItemBinding<Any> by lazy {
+        ItemBinding.of(
+            OnItemBindClass<Any>()
+                .map(
+                    CreditSourcesOfDataViewModel::class.java,
+                    BR.viewModel,
+                    R.layout.credit_sources_of_data
+                )
+                .map(
+                    TripSegmentItemViewModel::class.java,
+                    BR.viewModel,
+                    R.layout.trip_segment_compose
+                )
+                .map(
+                    TripSegmentGetOffAlertsViewModel::class.java,
+                    BR.viewModel,
+                    R.layout.trip_segment_get_off_alert
+                )
+        )
+    }
+
+    val segmentItemBinding: ItemBinding<Any>
+        get() = if (TripSegmentItemRendererFlags.USE_COMPOSE_TRIP_SEGMENT_ITEM_DEV_FLAG) {
+            composeItemBinding
+        } else {
+            itemBinding
+        }
     val showCloseButton = MutableLiveData(false)
     val isHideExactTimes = MutableLiveData(false)
     val isCancelled = MutableLiveData(false)
@@ -175,6 +204,8 @@ class TripSegmentsViewModel @Inject internal constructor(
     internal val onStreetViewTapped = PublishSubject.create<Location>()
     private val creditSourcesOfDataViewModel = BehaviorRelay.create<CreditSourcesOfDataViewModel>()
     private val tripGroupRelay = BehaviorRelay.create<TripGroup>()
+    private var persistedTripGroupRelay = BehaviorRelay.create<TripGroup>()
+    private val pendingRealtimeStart = SerialDisposable()
 
     internal var itemsChangeEmitter = PublishSubject.create<List<TripSegmentItemViewModel>>()
     internal var bookingForm: BookingForm? = null
@@ -272,6 +303,8 @@ class TripSegmentsViewModel @Inject internal constructor(
         savedInstanceState: Bundle?,
         displayTripId: Int? = null
     ) {
+        val persistedGroups = BehaviorRelay.create<TripGroup>()
+        persistedTripGroupRelay = persistedGroups
         tripGroupRepository.getTripGroup(tripGroupId)
             .observeOn(mainThread())
             .onErrorResumeNext(Observable.empty())
@@ -293,6 +326,7 @@ class TripSegmentsViewModel @Inject internal constructor(
                     if (tripId != -1L) {
                         tripGroup.displayTripId = tripId
                     }
+                    persistedGroups.accept(tripGroup)
                     setTitleAndSubtitle(tripGroup, tripId)
                     setTripGroup(tripGroup, tripId, savedInstanceState)
                     setupButtons(tripGroup)
@@ -452,6 +486,7 @@ class TripSegmentsViewModel @Inject internal constructor(
     }
 
     fun onStop() {
+        pendingRealtimeStart.set(null)
         updateTripForRealtime.stop()
     }
 
@@ -465,6 +500,8 @@ class TripSegmentsViewModel @Inject internal constructor(
     }
 
     override fun onCleared() {
+        pendingRealtimeStart.dispose()
+        updateTripForRealtime.stop()
         tripSegmentGetOffAlertsViewModel?.disposeAlerts()
         super.onCleared()
         if (segmentViewModels.isNotEmpty()) {
@@ -900,7 +937,11 @@ class TripSegmentsViewModel @Inject internal constructor(
     }
 
     private fun startUpdate() {
-        updateTripForRealtime.start(tripGroupRelay.hide())
+        // Preloaded groups can render immediately but may carry an older update URL.
+        val persistedGroups = persistedTripGroupRelay.hide()
+        pendingRealtimeStart.set(persistedGroups.take(1).subscribe {
+            updateTripForRealtime.start(persistedGroups)
+        })
     }
 
     override fun scope(): CoroutineScope = viewModelScope

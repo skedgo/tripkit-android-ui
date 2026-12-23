@@ -22,5 +22,4 @@ interface LatestServiceResponse {
     fun realtimeVehicleAlternatives(): List<RealTimeVehicle>?
     fun realtimeAlternativeVehicle(): List<RealTimeVehicle>?
     fun alerts(): List<RealtimeAlert>?
-    fun stops(): List<LatestStop>?
 }

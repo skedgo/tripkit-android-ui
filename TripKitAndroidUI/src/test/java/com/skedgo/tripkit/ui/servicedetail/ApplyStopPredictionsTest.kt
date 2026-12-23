@@ -3,9 +3,8 @@ package com.skedgo.tripkit.ui.servicedetail
 import com.google.gson.Gson
 import com.skedgo.tripkit.ServiceResponse
 import com.skedgo.tripkit.common.model.stop.ServiceStop
-import com.skedgo.tripkit.ui.data.realtime.LatestResponse
-import com.skedgo.tripkit.ui.data.realtime.toStopPredictions
-import com.skedgo.tripkit.ui.realtime.StopPrediction
+import com.skedgo.tripkit.ui.data.realtime.ServiceRealtimeResponse
+import com.skedgo.tripkit.ui.realtime.ServiceStopPrediction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,10 +28,9 @@ class ApplyStopPredictionsTest {
             .shapes().flatMap { it.stops.orEmpty() }
     }
 
-    private val predictions: List<StopPrediction> by lazy {
-        Gson().fromJson(json("latest-darwin-loop-stopSequence"), LatestResponse::class.java)
-            .services().first { it.serviceTripID() == "863918122_B033" }
-            .toStopPredictions()
+    private val predictions: List<ServiceStopPrediction> by lazy {
+        Gson().fromJson(json("latest-darwin-loop-stopSequence"), ServiceRealtimeResponse::class.java)
+            .services.first { it.serviceTripID == "863918122_B033" }.stops.orEmpty()
     }
 
     @Test

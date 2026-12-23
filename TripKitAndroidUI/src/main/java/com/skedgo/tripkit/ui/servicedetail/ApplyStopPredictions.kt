@@ -1,7 +1,7 @@
 package com.skedgo.tripkit.ui.servicedetail
 
 import com.skedgo.tripkit.common.model.stop.ServiceStop
-import com.skedgo.tripkit.ui.realtime.StopPrediction
+import com.skedgo.tripkit.ui.realtime.ServiceStopPrediction
 
 /**
  * Real-time times of a service stop, in seconds. Null where the update has no such time, so the
@@ -26,7 +26,7 @@ fun ServiceStop.serviceRealTimes(): StopRealTimes? {
  */
 fun applyStopPredictions(
     stops: List<ServiceStop>,
-    predictions: List<StopPrediction>
+    predictions: List<ServiceStopPrediction>
 ): List<StopRealTimes?> {
     // A stop code isn't enough for services that stop somewhere more than once, such as loops,
     // so match on the stop sequence where both the server and the stop have one.

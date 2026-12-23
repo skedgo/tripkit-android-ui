@@ -55,98 +55,26 @@ class ServiceDetailItemViewModelTest: MockKTest() {
     }
 
     @Test
-    fun `setRealTimes shows only the real-time time on a single line`() {
-        every { stop.displayTime } returns 1_796_796_780_000
-        every { stop.departureSecs() } returns 1_796_796_780
-        every { getStopTimeDisplayText.execute(stop, 1_796_796_900_000) } returns Observable.just("10:15")
-        every { getStopTimeDisplayText.execute(stop, 1_796_796_780_000) } returns Observable.just("10:13")
-        viewModel.stop = stop
-
-        viewModel.setRealTimes(context, StopRealTimes(1_796_796_900, 1_796_796_900))
-
-        assertEquals("10:15", viewModel.scheduledTime.get().toString())
-    }
-
-    @Test
-    fun `setRealTimes without times keeps the timetable time`() {
-        every { stop.name } returns "Test Stop"
-        every { getStopTimeDisplayText.execute(stop) } returns Observable.just("10:13")
-        viewModel.setStop(context, stop, _lineColor = 0, travelled = false)
-
-        viewModel.setRealTimes(context, null)
-
-        assertEquals("10:13", viewModel.scheduledTime.get())
-    }
-
-    @Test
-    fun `a timetable time printed after the real-time time doesn't replace it`() {
+    fun `late timetable formatting and partial updates keep the real-time departure`() {
         val timetableText = PublishSubject.create<String>()
-        every { getStopTimeDisplayText.execute(stop) } returns timetableText
-        every { stop.displayTime } returns 1_796_870_755_000
-        every { stop.departureSecs() } returns 1_796_870_755
-        every { getStopTimeDisplayText.execute(stop, 1_796_871_005_000) } returns Observable.just("13:30")
-        viewModel.setStop(context, stop, _lineColor = 0, travelled = false)
+        val original = ServiceStop().apply {
+            arrivalTime = 1_796_870_710
+            setDepartureSecs(1_796_870_755)
+        }
+        every { getStopTimeDisplayText.execute(original) } returns timetableText
+        every { getStopTimeDisplayText.execute(match { it !== original }) } answers {
+            val displayed = firstArg<ServiceStop>()
+            Observable.just("${displayed.arrivalTime}: ${displayed.departureSecs()}")
+        }
+        viewModel.setStop(context, original, _lineColor = 0, travelled = false)
 
-        viewModel.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005))
+        viewModel.setRealTimes(StopRealTimes(1_796_870_960, 1_796_871_005))
         timetableText.onNext("13:25")
+        assertEquals("1796870960: 1796871005", viewModel.scheduledTime.get())
 
-        assertEquals("13:30", viewModel.scheduledTime.get().toString())
-    }
-
-    @Test
-    fun `a poll without a time for the stop keeps the real-time time it shows`() {
-        every { stop.displayTime } returns 1_796_870_755_000
-        every { stop.departureSecs() } returns 1_796_870_755
-        every { getStopTimeDisplayText.execute(stop, 1_796_871_005_000) } returns Observable.just("13:30")
-        viewModel.stop = stop
-        viewModel.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005))
-
-        viewModel.setRealTimes(context, null)
-
-        assertEquals("13:30", viewModel.scheduledTime.get().toString())
-    }
-
-    @Test
-    fun `an update with only an arrival keeps the real-time departure it shows`() {
-        every { stop.displayTime } returns 1_796_870_755_000
-        every { stop.departureSecs() } returns 1_796_870_755
-        every { getStopTimeDisplayText.execute(stop, 1_796_871_005_000) } returns Observable.just("13:30")
-        every { getStopTimeDisplayText.execute(stop, 1_796_870_755_000) } returns Observable.just("13:25")
-        viewModel.stop = stop
-        viewModel.setRealTimes(context, StopRealTimes(1_796_870_960, 1_796_871_005))
-
-        viewModel.setRealTimes(context, StopRealTimes(1_796_871_100, null))
-
-        assertEquals("13:30", viewModel.scheduledTime.get().toString())
-    }
-
-    @Test
-    fun `an update with only an arrival keeps the timetabled departure`() {
-        every { stop.name } returns "Test Stop"
-        every { stop.displayTime } returns 1_796_870_755_000
-        every { stop.departureSecs() } returns 1_796_870_755
-        every { getStopTimeDisplayText.execute(stop) } returns Observable.just("13:25")
-        viewModel.setStop(context, stop, _lineColor = 0, travelled = false)
-
-        viewModel.setRealTimes(context, StopRealTimes(1_796_871_100, null))
-
-        assertEquals("13:25", viewModel.scheduledTime.get().toString())
-    }
-
-    @Test
-    fun `setDrawable should update lineDrawable based on LineDirection`() {
-        every { ContextCompat.getDrawable(context, R.drawable.service_line_start) } returns ninePatchDrawable
-        every { ContextCompat.getDrawable(context, R.drawable.service_line_middle) } returns ninePatchDrawable
-        every { ContextCompat.getDrawable(context, R.drawable.service_line_end) } returns ninePatchDrawable
-
-        // Test each direction
-        viewModel.setDrawable(context, ServiceDetailItemViewModel.LineDirection.START)
-        assertEquals(ninePatchDrawable, viewModel.lineDrawable.get())
-
-        viewModel.setDrawable(context, ServiceDetailItemViewModel.LineDirection.MIDDLE)
-        assertEquals(ninePatchDrawable, viewModel.lineDrawable.get())
-
-        viewModel.setDrawable(context, ServiceDetailItemViewModel.LineDirection.END)
-        assertEquals(ninePatchDrawable, viewModel.lineDrawable.get())
+        viewModel.setRealTimes(StopRealTimes(1_796_871_100, null))
+        viewModel.setRealTimes(null)
+        assertEquals("1796871100: 1796871005", viewModel.scheduledTime.get())
+        assertEquals(1_796_870_755L, original.departureSecs())
     }
 }

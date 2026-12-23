@@ -20,6 +20,7 @@ import com.skedgo.tripkit.routing.VehicleMode
 import com.skedgo.tripkit.ui.BuildConfig
 import io.reactivex.BackpressureStrategy.BUFFER
 import io.reactivex.subjects.BehaviorSubject
+import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
 /**
@@ -95,6 +96,9 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
     @SerializedName("serviceColor")
     var serviceColor: ServiceColor? = null
 
+    @SerializedName("serviceTextColor")
+    var serviceTextColor: ServiceColor? = null
+
     @SerializedName("frequency")
     var frequency = 0
 
@@ -106,6 +110,9 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
 
     @SerializedName("wheelchairAccessible")
     override var wheelchairAccessible: Boolean? = null
+
+    @Transient
+    internal var serviceDetailDeparture: ServiceDetailDeparture? = null
 
     @SerializedName("bicycleAccessible")
     override var bicycleAccessible: Boolean? = null
@@ -218,6 +225,9 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
         } else {
             out.writeInt(if (isCancelled) 1 else 0)
         }
+        out.writeInt(realTimeDeparture)
+        out.writeInt(realTimeArrival)
+        out.writeParcelable(serviceTextColor, 0)
     }
 
     /**
@@ -274,15 +284,17 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
                     `in`.readValue(Boolean::class.java.classLoader) as Boolean?
                 service.bicycleAccessible =
                     `in`.readValue(Boolean::class.java.classLoader) as Boolean?
-                service.startStopShortName = `in`.readString()
+                service.startStopShortName = `in`.readValue(String::class.java.classLoader) as String?
                 service.alertHashCodes = `in`.readArrayList(Long::class.java.classLoader) as ArrayList<Long>?
-                service.serviceColor = `in`.readParcelable(ServiceColor::class.java.classLoader)
                 service.startPlatform = `in`.readString()
                 service.isCancelled = if (VERSION.SDK_INT >= VERSION_CODES.Q) {
                     `in`.readBoolean()
                 } else {
                     `in`.readInt() == 1
                 }
+                service.realTimeDeparture = `in`.readInt()
+                service.realTimeArrival = `in`.readInt()
+                service.serviceTextColor = `in`.readParcelable(ServiceColor::class.java.classLoader)
                 return service
             }
 
@@ -292,3 +304,11 @@ class TimetableEntry : Parcelable, IRealTimeElement, ITimeRange, WheelchairAcces
         }
     }
 }
+
+@Parcelize
+internal data class ServiceDetailDeparture(
+    val wheelchairAccessible: Boolean?,
+    val boardingStopCode: String?,
+    val boardingStop: ScheduledStop?,
+    val alightingStop: ScheduledStop?
+) : Parcelable
