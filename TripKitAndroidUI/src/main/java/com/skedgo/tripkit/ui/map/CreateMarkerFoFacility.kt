@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.google.android.gms.maps.model.LatLng
@@ -17,6 +18,27 @@ import com.skedgo.tripkit.ui.TripGoStyleKit
 import io.reactivex.Single
 
 object CreateMarkerFoFacility {
+    @Volatile
+    private var facilityIconProvider: ((String?) -> Int?)? = null
+
+    /**
+     * Registers an optional white-label resolver mapping a facility type string
+     * (for example `"MyWay-Retail-Agent"` or `"Kiss-and-Ride"`) to a drawable resource ID.
+     * Returning `null` falls back to the default generic facility icon.
+     */
+    @JvmStatic
+    fun setFacilityIconProvider(provider: ((String?) -> Int?)?) {
+        facilityIconProvider = provider
+    }
+
+    @DrawableRes
+    internal fun resolveIconRes(facilityType: String?): Int {
+        if (facilityType == FacilityType.WATER_FOUNTAIN.type) {
+            return R.drawable.ic_water_fountain
+        }
+        return facilityIconProvider?.invoke(facilityType) ?: R.drawable.ic_facility
+    }
+
     fun execute(
         resources: Resources,
         facilityLocation: FacilityLocationEntity
@@ -51,11 +73,10 @@ object CreateMarkerFoFacility {
             .position(LatLng(facilityLocation.lat, facilityLocation.lng))
             .draggable(false)
             .icon(
-                if (facilityLocation.facilityType == FacilityType.WATER_FOUNTAIN.type) {
-                    MarkerIconManager.getMarkerBitmap(R.drawable.ic_water_fountain, iconSize)
-                } else {
-                    MarkerIconManager.getMarkerBitmap(R.drawable.ic_facility, iconSize)
-                }
+                MarkerIconManager.getMarkerBitmap(
+                    resolveIconRes(facilityLocation.facilityType),
+                    iconSize
+                )
             )
             .let { Single.just(it) }
     }
