@@ -1,5 +1,6 @@
 package com.skedgo.tripkit.ui.tripresults
 
+import com.skedgo.TripKit
 import com.skedgo.tripkit.common.model.TransportMode
 
 /**
@@ -43,16 +44,25 @@ object InjectedTransportModes {
 
     fun all(): List<InjectedTransportMode> = injectedModes
 
+    /**
+     * Returns the injected modes currently enabled for the active app configuration.
+     */
+    fun activeModes(hideParkAndRide: Boolean = isParkAndRideHidden()): List<InjectedTransportMode> =
+        injectedModes.filterNot { hideParkAndRide && it.identifier == ID_PARK_RIDE }
+
     fun findById(modeId: String?): InjectedTransportMode? =
         injectedModes.firstOrNull { it.identifier == modeId }
 
     // Used by UI view models to expose injected modes in the same list as backend modes.
-    fun mergeWithInjectedModes(baseModes: List<TransportMode>): List<TransportMode> {
+    fun mergeWithInjectedModes(
+        baseModes: List<TransportMode>,
+        hideParkAndRide: Boolean = isParkAndRideHidden()
+    ): List<TransportMode> {
         val byId = LinkedHashMap<String, TransportMode>()
         baseModes.forEach { mode ->
             byId[mode.id] = mode
         }
-        injectedModes.forEach { mode ->
+        activeModes(hideParkAndRide).forEach { mode ->
             if (!byId.containsKey(mode.identifier)) {
                 byId[mode.identifier] = TransportMode(
                     id = mode.identifier,
@@ -65,13 +75,21 @@ object InjectedTransportModes {
     }
 
     fun getSelectedModeRequestGroups(
+        hideParkAndRide: Boolean = isParkAndRideHidden(),
         isInjectedModeSelected: (String) -> Boolean
     ): List<List<String>> =
-        injectedModes
+        activeModes(hideParkAndRide)
             .filter { mode -> isInjectedModeSelected(mode.identifier) }
             .mapNotNull { mode ->
                 mode.effectiveRoutingModes
                     .takeIf { it.isNotEmpty() }
                     ?.toList()
             }
+
+    internal fun isParkAndRideHidden(): Boolean =
+        try {
+            TripKit.getInstance().configs().hideParkAndRide()
+        } catch (_: IllegalStateException) {
+            false
+        }
 }
