@@ -1,7 +1,14 @@
 package com.skedgo.tripkit.ui.tripresults
 
+import android.content.Context
+import com.skedgo.TripKit
+import com.skedgo.tripkit.TripKitConfigs
 import com.skedgo.tripkit.common.model.TransportMode
 import com.skedgo.tripkit.ui.routing.SimpleTransportModeFilter
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 
@@ -66,6 +73,34 @@ class TripResultListViewTransportModeFilterTest {
         assertThat(viewFilter.isSelected(TransportMode.ID_CAR)).isFalse()
         assertThat(filter.useTransportMode(TransportMode.ID_CAR)).isFalse()
         assertThat(filter.getModeRequestGroups()).isEmpty()
+    }
+
+    @Test
+    fun `hidden park ride ignores previously saved selection and preserves other modes`() {
+        val tripKit = mockk<TripKit>()
+        val configs = TripKitConfigs.builder()
+            .context(mockk<Context>())
+            .key { mockk() }
+            .hideParkAndRide(true)
+            .build()
+
+        mockkObject(TripKit.Companion)
+        try {
+            every { TripKit.getInstance() } returns tripKit
+            every { tripKit.configs() } returns configs
+
+            viewFilter.setSelected(InjectedTransportModes.ID_PARK_RIDE, true)
+            viewFilter.setSelected(TransportMode.ID_PUBLIC_TRANSPORT, true)
+            viewFilter.setSelected(TransportMode.ID_WALK, true)
+
+            assertThat(filter.getModeRequestGroups()).isEmpty()
+            assertThat(filter.useTransportMode(InjectedTransportModes.ID_PARK_RIDE)).isFalse()
+            assertThat(filter.useTransportMode(TransportMode.ID_CAR)).isFalse()
+            assertThat(filter.useTransportMode(TransportMode.ID_PUBLIC_TRANSPORT)).isTrue()
+            assertThat(filter.useTransportMode(TransportMode.ID_WALK)).isTrue()
+        } finally {
+            unmockkObject(TripKit.Companion)
+        }
     }
 
     private class TestTransportViewFilter : TripResultTransportViewFilter {

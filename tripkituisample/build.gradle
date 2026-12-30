@@ -128,7 +128,6 @@ dependencies {
     implementation libs.preferences
 
     implementation libs.javaxAnnotation
-    compileOnly 'com.github.pengrad:jdk9-deps:1.0'
 
     testImplementation 'junit:junit:4.12'
     androidTestImplementation 'androidx.test.ext:junit:1.1.3'
